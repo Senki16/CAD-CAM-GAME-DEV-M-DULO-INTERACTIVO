@@ -1,0 +1,2802 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>B-Rep Quest — Topología en Videojuegos</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Rajdhani:wght@300;400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg: #060a12;
+    --panel: #0d1525;
+    --panel2: #111c30;
+    --border: #1a3a6a;
+    --blue: #00c8ff;
+    --gold: #ffd060;
+    --red: #ff3a3a;
+    --green: #00ff88;
+    --purple: #b060ff;
+    --text: #c8dff8;
+    --text-dim: #4a6080;
+    --glow-blue: 0 0 20px rgba(0,200,255,0.4);
+    --glow-gold: 0 0 20px rgba(255,208,96,0.4);
+    --glow-green: 0 0 20px rgba(0,255,136,0.4);
+    --glow-red: 0 0 20px rgba(255,58,58,0.5);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  /* Animated grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,200,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,200,255,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    animation: gridPulse 8s ease-in-out infinite;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  @keyframes gridPulse {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 1; }
+  }
+
+  body::after {
+    content: '';
+    position: fixed;
+    top: -50%; left: -50%;
+    width: 200%; height: 200%;
+    background: radial-gradient(ellipse at 30% 20%, rgba(0,100,200,0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 70% 80%, rgba(80,0,180,0.06) 0%, transparent 50%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+
+  /* ── HEADER ── */
+  header {
+    text-align: center;
+    padding: 40px 0 30px;
+    position: relative;
+  }
+
+  .title-badge {
+    display: inline-block;
+    background: linear-gradient(135deg, #001428, #002050);
+    border: 1px solid var(--blue);
+    border-radius: 2px;
+    padding: 4px 16px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--blue);
+    letter-spacing: 0.2em;
+    margin-bottom: 12px;
+    box-shadow: var(--glow-blue);
+    text-transform: uppercase;
+  }
+
+  h1 {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(1.8rem, 5vw, 3rem);
+    font-weight: 900;
+    background: linear-gradient(135deg, var(--blue), #ffffff, var(--gold));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-shadow: none;
+    filter: drop-shadow(0 0 30px rgba(0,200,255,0.3));
+  }
+
+  .subtitle {
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--text-dim);
+    font-size: 0.85rem;
+    margin-top: 8px;
+    letter-spacing: 0.15em;
+  }
+
+  /* ── SCORE / HUD ── */
+  .hud {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin: 24px 0;
+  }
+
+  .hud-cell {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 20px;
+    text-align: center;
+    min-width: 120px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .hud-cell::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--blue);
+    box-shadow: var(--glow-blue);
+  }
+
+  .hud-cell.gold::before { background: var(--gold); box-shadow: var(--glow-gold); }
+  .hud-cell.green::before { background: var(--green); box-shadow: var(--glow-green); }
+
+  .hud-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+
+  .hud-value {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--blue);
+    margin-top: 2px;
+  }
+
+  .hud-cell.gold .hud-value { color: var(--gold); }
+  .hud-cell.green .hud-value { color: var(--green); }
+
+  /* ── NAV TABS ── */
+  .nav-tabs {
+    display: flex;
+    gap: 4px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 4px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+
+  .tab-btn {
+    flex: 1;
+    min-width: 120px;
+    padding: 10px 16px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    color: var(--text-dim);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.78rem;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: all 0.25s;
+    text-transform: uppercase;
+  }
+
+  .tab-btn:hover {
+    color: var(--blue);
+    border-color: var(--border);
+    background: rgba(0,200,255,0.05);
+  }
+
+  .tab-btn.active {
+    background: rgba(0,200,255,0.1);
+    border-color: var(--blue);
+    color: var(--blue);
+    box-shadow: var(--glow-blue);
+  }
+
+  /* ── PANELS ── */
+  .panel-section { display: none; }
+  .panel-section.active { display: block; }
+
+  /* ── CONCEPT CARDS ── */
+  .concept-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .concept-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+
+  .concept-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,200,255,0.12);
+    border-color: var(--blue);
+  }
+
+  .concept-card::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--blue), transparent);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .concept-card:hover::after { opacity: 1; }
+
+  .card-icon {
+    font-size: 2rem;
+    margin-bottom: 10px;
+    display: block;
+    filter: drop-shadow(0 0 8px rgba(0,200,255,0.5));
+  }
+
+  .card-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.9rem;
+    color: var(--blue);
+    margin-bottom: 8px;
+    letter-spacing: 0.05em;
+  }
+
+  .card-title.gold { color: var(--gold); }
+  .card-title.green { color: var(--green); }
+  .card-title.red { color: var(--red); }
+  .card-title.purple { color: var(--purple); }
+
+  .card-text {
+    font-size: 0.95rem;
+    line-height: 1.6;
+    color: var(--text);
+  }
+
+  .code-tag {
+    display: inline-block;
+    background: rgba(0,200,255,0.1);
+    border: 1px solid rgba(0,200,255,0.3);
+    border-radius: 3px;
+    padding: 1px 6px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--blue);
+    margin: 2px 2px;
+  }
+
+  .code-tag.gold { background: rgba(255,208,96,0.1); border-color: rgba(255,208,96,0.3); color: var(--gold); }
+  .code-tag.red { background: rgba(255,58,58,0.1); border-color: rgba(255,58,58,0.3); color: var(--red); }
+  .code-tag.green { background: rgba(0,255,136,0.1); border-color: rgba(0,255,136,0.3); color: var(--green); }
+
+  /* ── QUIZ SECTION ── */
+  .quiz-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 28px;
+    margin-bottom: 16px;
+  }
+
+  .question-counter {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    letter-spacing: 0.15em;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+  }
+
+  .question-text {
+    font-size: 1.15rem;
+    font-weight: 600;
+    line-height: 1.5;
+    margin-bottom: 24px;
+    color: #e8f4ff;
+  }
+
+  .question-context {
+    background: rgba(0,200,255,0.06);
+    border-left: 3px solid var(--blue);
+    padding: 10px 16px;
+    border-radius: 0 4px 4px 0;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.82rem;
+    color: var(--blue);
+    margin-bottom: 20px;
+    line-height: 1.6;
+  }
+
+  .options-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  @media (max-width: 600px) {
+    .options-grid { grid-template-columns: 1fr; }
+  }
+
+  .option-btn {
+    padding: 14px 18px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .option-btn::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--border);
+    transition: background 0.2s, box-shadow 0.2s;
+  }
+
+  .option-btn:hover:not(:disabled) {
+    border-color: var(--blue);
+    color: var(--blue);
+    background: rgba(0,200,255,0.07);
+  }
+
+  .option-btn:hover:not(:disabled)::before {
+    background: var(--blue);
+    box-shadow: var(--glow-blue);
+  }
+
+  .option-btn.correct {
+    border-color: var(--green);
+    background: rgba(0,255,136,0.1);
+    color: var(--green);
+    box-shadow: var(--glow-green);
+  }
+
+  .option-btn.correct::before { background: var(--green); }
+
+  .option-btn.wrong {
+    border-color: var(--red);
+    background: rgba(255,58,58,0.1);
+    color: var(--red);
+    box-shadow: var(--glow-red);
+  }
+
+  .option-btn.wrong::before { background: var(--red); }
+
+  .option-btn:disabled { cursor: not-allowed; }
+
+  .feedback-box {
+    margin-top: 16px;
+    padding: 14px 18px;
+    border-radius: 4px;
+    font-size: 0.98rem;
+    line-height: 1.6;
+    display: none;
+    animation: fadeIn 0.3s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .feedback-box.correct {
+    background: rgba(0,255,136,0.08);
+    border: 1px solid rgba(0,255,136,0.3);
+    color: var(--green);
+    display: block;
+  }
+
+  .feedback-box.wrong {
+    background: rgba(255,58,58,0.08);
+    border: 1px solid rgba(255,58,58,0.3);
+    color: #ff8080;
+    display: block;
+  }
+
+  .next-btn {
+    margin-top: 16px;
+    padding: 12px 28px;
+    background: linear-gradient(135deg, #002244, #003366);
+    border: 1px solid var(--blue);
+    border-radius: 4px;
+    color: var(--blue);
+    font-family: 'Orbitron', monospace;
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: var(--glow-blue);
+    display: none;
+  }
+
+  .next-btn:hover {
+    background: rgba(0,200,255,0.15);
+    transform: translateY(-1px);
+  }
+
+  /* ── CANVAS GAME ── */
+  .canvas-wrapper {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 20px;
+    text-align: center;
+    margin-bottom: 16px;
+  }
+
+  canvas {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    display: block;
+    margin: 0 auto;
+    max-width: 100%;
+    background: #030712;
+    cursor: crosshair;
+  }
+
+  .game-instructions {
+    background: rgba(0,200,255,0.05);
+    border: 1px solid rgba(0,200,255,0.15);
+    border-radius: 4px;
+    padding: 12px 16px;
+    margin-top: 14px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    line-height: 1.8;
+    text-align: left;
+  }
+
+  .game-instructions span { color: var(--blue); }
+
+  .game-btn {
+    padding: 10px 22px;
+    border-radius: 4px;
+    border: 1px solid;
+    font-family: 'Orbitron', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin: 6px 4px;
+  }
+
+  .game-btn.blue { background: rgba(0,200,255,0.1); border-color: var(--blue); color: var(--blue); }
+  .game-btn.red  { background: rgba(255,58,58,0.1);  border-color: var(--red);  color: var(--red);  }
+  .game-btn.gold { background: rgba(255,208,96,0.1); border-color: var(--gold); color: var(--gold); }
+  .game-btn.green { background: rgba(0,255,136,0.1); border-color: var(--green); color: var(--green); }
+
+  .game-btn:hover { transform: translateY(-1px); filter: brightness(1.2); }
+
+  .game-status {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.85rem;
+    padding: 10px;
+    margin-top: 10px;
+    border-radius: 4px;
+    min-height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    letter-spacing: 0.05em;
+  }
+
+  /* ── HIERARCHY EXPLORER ── */
+  .hierarchy-container {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .hierarchy-tree {
+    flex: 1;
+    min-width: 220px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 20px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.82rem;
+  }
+
+  .hierarchy-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.8rem;
+    color: var(--blue);
+    margin-bottom: 16px;
+    letter-spacing: 0.1em;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+  }
+
+  .tree-node {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.2s;
+    color: var(--text-dim);
+    position: relative;
+  }
+
+  .tree-node:hover { background: rgba(0,200,255,0.07); color: var(--blue); }
+  .tree-node.selected { background: rgba(0,200,255,0.12); color: var(--blue); border: 1px solid rgba(0,200,255,0.3); }
+
+  .tree-connector {
+    color: var(--border);
+    user-select: none;
+  }
+
+  .node-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    border: 1.5px solid currentColor;
+    flex-shrink: 0;
+    transition: box-shadow 0.2s;
+  }
+
+  .tree-node.selected .node-dot { box-shadow: 0 0 8px currentColor; }
+
+  .info-panel {
+    flex: 1.5;
+    min-width: 280px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 24px;
+  }
+
+  .info-panel-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.1rem;
+    color: var(--blue);
+    margin-bottom: 12px;
+  }
+
+  .info-panel-dim {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    letter-spacing: 0.15em;
+    margin-bottom: 14px;
+  }
+
+  .info-panel-desc {
+    font-size: 1rem;
+    line-height: 1.65;
+    color: var(--text);
+    margin-bottom: 14px;
+  }
+
+  .info-panel-example {
+    background: rgba(0,200,255,0.05);
+    border-left: 3px solid var(--blue);
+    padding: 10px 14px;
+    border-radius: 0 4px 4px 0;
+    font-size: 0.9rem;
+    color: var(--blue);
+    line-height: 1.6;
+  }
+
+  /* ── PROGRESS BAR ── */
+  .progress-bar-wrap {
+    background: var(--panel2);
+    border-radius: 2px;
+    height: 4px;
+    margin-bottom: 24px;
+    overflow: hidden;
+  }
+
+  .progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--blue), var(--purple));
+    transition: width 0.5s ease;
+    box-shadow: 0 0 10px rgba(0,200,255,0.5);
+  }
+
+  /* ── SCORE RESULT ── */
+  .result-box {
+    text-align: center;
+    padding: 40px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: none;
+  }
+
+  .result-box.show { display: block; }
+
+  .result-grade {
+    font-family: 'Orbitron', monospace;
+    font-size: 4rem;
+    font-weight: 900;
+    background: linear-gradient(135deg, var(--blue), var(--gold));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 8px;
+  }
+
+  .result-msg {
+    font-size: 1.15rem;
+    color: var(--text);
+    margin-bottom: 20px;
+  }
+
+  .restart-btn {
+    padding: 12px 32px;
+    background: linear-gradient(135deg, #001428, #003060);
+    border: 1px solid var(--blue);
+    border-radius: 4px;
+    color: var(--blue);
+    font-family: 'Orbitron', monospace;
+    font-size: 0.85rem;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: var(--glow-blue);
+  }
+
+  .restart-btn:hover { filter: brightness(1.2); transform: translateY(-2px); }
+
+  /* ── SECTION TITLE ── */
+  .section-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 1rem;
+    color: var(--blue);
+    letter-spacing: 0.1em;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-transform: uppercase;
+  }
+
+  .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, var(--border), transparent);
+  }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--blue); }
+
+  /* ── 3D VIEWER ── */
+  .viewer3d-layout {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .viewer3d-canvas-wrap {
+    flex: 2;
+    min-width: 300px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  #three-canvas {
+    display: block;
+    width: 100%;
+    height: 420px;
+    cursor: grab;
+  }
+
+  #three-canvas:active { cursor: grabbing; }
+
+  .viewer3d-overlay {
+    position: absolute;
+    top: 10px; left: 10px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.7rem;
+    color: rgba(0,200,255,0.7);
+    line-height: 1.8;
+    pointer-events: none;
+  }
+
+  .viewer3d-controls {
+    flex: 1;
+    min-width: 200px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .ctrl-block {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px;
+  }
+
+  .ctrl-block-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.75rem;
+    color: var(--blue);
+    letter-spacing: 0.1em;
+    margin-bottom: 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .shape-btn {
+    display: block;
+    width: 100%;
+    padding: 9px 12px;
+    margin-bottom: 6px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    color: var(--text-dim);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.2s;
+  }
+
+  .shape-btn:hover { border-color: var(--blue); color: var(--blue); background: rgba(0,200,255,0.07); }
+  .shape-btn.active { border-color: var(--blue); color: var(--blue); background: rgba(0,200,255,0.12); box-shadow: var(--glow-blue); }
+
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.74rem;
+    color: var(--text-dim);
+  }
+
+  .toggle-switch {
+    position: relative;
+    width: 36px; height: 18px;
+    cursor: pointer;
+  }
+
+  .toggle-switch input { display: none; }
+
+  .toggle-slider {
+    position: absolute;
+    inset: 0;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    transition: 0.2s;
+  }
+
+  .toggle-slider::before {
+    content: '';
+    position: absolute;
+    width: 12px; height: 12px;
+    top: 2px; left: 2px;
+    background: var(--text-dim);
+    border-radius: 50%;
+    transition: 0.2s;
+  }
+
+  input:checked + .toggle-slider { background: rgba(0,200,255,0.2); border-color: var(--blue); }
+  input:checked + .toggle-slider::before { left: 20px; background: var(--blue); box-shadow: 0 0 6px var(--blue); }
+
+  .info-badge {
+    background: rgba(0,200,255,0.07);
+    border: 1px solid rgba(0,200,255,0.2);
+    border-radius: 4px;
+    padding: 10px 12px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    line-height: 1.7;
+    margin-top: 4px;
+  }
+
+  .info-badge b { color: var(--blue); }
+  .info-badge.gold-badge { border-color: rgba(255,208,96,0.2); background: rgba(255,208,96,0.05); }
+  .info-badge.gold-badge b { color: var(--gold); }
+
+  /* ── B-REP vs T-REP ── */
+  .compare-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+
+  @media(max-width:640px) { .compare-grid { grid-template-columns: 1fr; } }
+
+  .compare-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  .compare-card-header {
+    padding: 14px 18px;
+    font-family: 'Orbitron', monospace;
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .compare-card-header.brep { background: rgba(0,200,255,0.1); color: var(--blue); border-bottom: 1px solid rgba(0,200,255,0.2); }
+  .compare-card-header.trep { background: rgba(0,255,136,0.08); color: var(--green); border-bottom: 1px solid rgba(0,255,136,0.2); }
+
+  .compare-canvas-wrap {
+    padding: 10px;
+    background: #030712;
+    display: flex;
+    justify-content: center;
+  }
+
+  .compare-canvas { display: block; border-radius: 4px; }
+
+  .compare-info {
+    padding: 14px 18px;
+  }
+
+  .compare-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    font-size: 0.88rem;
+    gap: 8px;
+  }
+
+  .compare-row:last-child { border-bottom: none; }
+  .compare-row .label { color: var(--text-dim); font-family: 'Share Tech Mono', monospace; font-size: 0.72rem; flex-shrink: 0; }
+  .compare-row .val { color: var(--text); text-align: right; font-size: 0.85rem; }
+
+  .pipeline-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 20px 24px;
+    margin-bottom: 16px;
+  }
+
+  .pipeline-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.82rem;
+    color: var(--gold);
+    margin-bottom: 16px;
+    letter-spacing: 0.08em;
+  }
+
+  .pipeline-flow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .pipeline-step {
+    text-align: center;
+    padding: 10px 14px;
+    border-radius: 4px;
+    min-width: 90px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.72rem;
+    line-height: 1.5;
+  }
+
+  .pipeline-step.brep-step { background: rgba(0,200,255,0.1); border: 1px solid rgba(0,200,255,0.3); color: var(--blue); }
+  .pipeline-step.proc-step { background: rgba(255,208,96,0.1); border: 1px solid rgba(255,208,96,0.3); color: var(--gold); }
+  .pipeline-step.trep-step { background: rgba(0,255,136,0.1); border: 1px solid rgba(0,255,136,0.3); color: var(--green); }
+
+  .pipeline-arrow {
+    color: var(--text-dim);
+    font-size: 1.2rem;
+    font-weight: 700;
+  }
+
+  .diff-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    margin-top: 8px;
+  }
+
+  .diff-table th {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    padding: 10px 14px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .diff-table th:nth-child(2) { color: var(--blue); }
+  .diff-table th:nth-child(3) { color: var(--green); }
+
+  .diff-table td {
+    padding: 9px 14px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    color: var(--text);
+    vertical-align: top;
+    line-height: 1.5;
+  }
+
+  .diff-table td:first-child {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  .diff-table td:nth-child(2) { color: rgba(0,200,255,0.85); }
+  .diff-table td:nth-child(3) { color: rgba(0,255,136,0.85); }
+
+  .diff-table tr:last-child td { border-bottom: none; }
+
+  /* ── BUILDER REPORT ── */
+  .stat-cell {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 8px 6px;
+    text-align: center;
+  }
+
+  .stat-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--blue);
+    line-height: 1.1;
+  }
+
+  .stat-lbl {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+    margin-top: 2px;
+  }
+
+  .report-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 6px;
+    border-radius: 4px;
+    margin-bottom: 4px;
+    transition: background 0.2s, border 0.2s;
+    border: 1px solid transparent;
+  }
+
+  .report-row.idle   { opacity: 0.45; }
+  .report-row.ok     { background: rgba(0,255,136,0.07); border-color: rgba(0,255,136,0.25); opacity: 1; }
+  .report-row.fail   { background: rgba(255,58,58,0.09); border-color: rgba(255,58,58,0.35); opacity: 1; animation: rowPulse 0.5s ease; }
+
+  @keyframes rowPulse {
+    0%   { transform: translateX(0); }
+    25%  { transform: translateX(4px); }
+    75%  { transform: translateX(-4px); }
+    100% { transform: translateX(0); }
+  }
+
+  .rep-icon {
+    font-size: 1.1rem;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .rep-title {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.74rem;
+    color: var(--text);
+    font-weight: 700;
+  }
+
+  .rep-desc {
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    margin-top: 1px;
+    line-height: 1.4;
+  }
+
+  .report-row.fail .rep-title { color: var(--red); }
+  .report-row.ok   .rep-title { color: var(--green); }
+
+  /* Scanline overlay */
+  .scanlines {
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.05) 2px,
+      rgba(0,0,0,0.05) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+    opacity: 0.4;
+  }
+
+  @keyframes glitch {
+    0%, 100% { transform: none; }
+    92% { transform: none; }
+    93% { transform: translate(2px, 0); }
+    94% { transform: translate(-2px, 1px); }
+    95% { transform: none; }
+  }
+
+  h1 { animation: glitch 6s infinite; }
+</style>
+</head>
+<body>
+<div class="scanlines"></div>
+
+<div class="container">
+  <!-- HEADER -->
+  <header>
+    <div class="title-badge">// CAD/CAM × GAME DEV — MÓDULO INTERACTIVO</div>
+    <h1>B-REP QUEST</h1>
+    <p class="subtitle">TOPOLOGÍA Y MODELADO GEOMÉTRICO APLICADO A VIDEOJUEGOS</p>
+  </header>
+
+  <!-- HUD -->
+  <div class="hud">
+    <div class="hud-cell">
+      <div class="hud-label">Puntuación</div>
+      <div class="hud-value" id="score">000</div>
+    </div>
+    <div class="hud-cell gold">
+      <div class="hud-label">Racha</div>
+      <div class="hud-value" id="streak">×0</div>
+    </div>
+    <div class="hud-cell green">
+      <div class="hud-label">Progreso</div>
+      <div class="hud-value" id="progress">0%</div>
+    </div>
+  </div>
+
+  <!-- PROGRESS BAR -->
+  <div class="progress-bar-wrap">
+    <div class="progress-bar-fill" id="progressBar" style="width:0%"></div>
+  </div>
+
+  <div class="nav-tabs">
+    <button class="tab-btn active" onclick="showTab('concepts',this)">🎮 Conceptos</button>
+    <button class="tab-btn" onclick="showTab('hierarchy',this)">🏗️ Jerarquía B-Rep</button>
+    <button class="tab-btn" onclick="showTab('viewer3d',this)">🌐 Visor 3D</button>
+    <button class="tab-btn" onclick="showTab('compare',this)">⚖️ B-Rep vs T-Rep</button>
+    <button class="tab-btn" onclick="showTab('builder',this)">🔧 Constructor Mesh</button>
+    <button class="tab-btn" onclick="showTab('quiz',this)">⚡ Quiz Boss</button>
+  </div>
+
+  <!-- ═══ TAB: CONCEPTS ═══ -->
+  <div class="panel-section active" id="tab-concepts">
+    <div class="section-title">Conceptos en el contexto de videojuegos</div>
+    <div class="concept-grid">
+
+      <div class="concept-card">
+        <span class="card-icon">🌐</span>
+        <div class="card-title">Variedad (Manifold)</div>
+        <div class="card-text">
+          En <strong>motores como Unreal o Unity</strong>, cada mesh de personaje o escenario debe ser una 2-variedad. Esto garantiza que la geometría tenga normales consistentes para iluminación y colisiones válidas.<br><br>
+          <code class="code-tag">StaticMesh</code> <code class="code-tag">Collision Hull</code>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <span class="card-icon">⚠️</span>
+        <div class="card-title red">No-Variedad</div>
+        <div class="card-text">
+          Las <strong>aristas compartidas por más de 2 caras</strong> causan artefactos visuales en shaders y errores en raycast de colisión. El motor no puede calcular la normal única necesaria para lighting.<br><br>
+          <code class="code-tag red">T-junction</code> <code class="code-tag red">Degenerate Tri</code>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <span class="card-icon">📦</span>
+        <div class="card-title gold">B-Rep en CAD → Juegos</div>
+        <div class="card-text">
+          Los modelos CAD (B-Rep) se <strong>exportan como meshes triangulares</strong> (T-Rep) para motores de juego. El flujo es:<br><br>
+          <code class="code-tag gold">B-Rep</code> → <code class="code-tag gold">tessellation</code> → <code class="code-tag gold">.fbx/.obj</code> → Engine
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <span class="card-icon">▲</span>
+        <div class="card-title green">T-Rep / Mallas Triangulares</div>
+        <div class="card-text">
+          El formato nativo de <strong>GPUs y motores de juego</strong>. Cada triángulo define una cara plana. La GPU procesa millones por segundo gracias a su simplicidad.<br><br>
+          <code class="code-tag green">Vertex Buffer</code> <code class="code-tag green">Index Buffer</code>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <span class="card-icon">🧩</span>
+        <div class="card-title" style="color:var(--purple)">CSG en Videojuegos</div>
+        <div class="card-text">
+          Muchos engines usan <strong>Constructive Solid Geometry</strong> para diseñar niveles en el editor. Union, intersect y substract permiten construir mapas sin modelado 3D externo.<br><br>
+          <code class="code-tag" style="color:var(--purple);border-color:var(--purple);background:rgba(176,96,255,0.1)">BSP Brush</code> <code class="code-tag" style="color:var(--purple);border-color:var(--purple);background:rgba(176,96,255,0.1)">ProBuilder</code>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <span class="card-icon">⚡</span>
+        <div class="card-title">LOD — Level of Detail</div>
+        <div class="card-text">
+          <strong>Topología = rendimiento</strong>. Los LODs reducen progresivamente el número de triángulos según distancia. Un modelo B-Rep permite LOD adaptativo automático.<br><br>
+          <code class="code-tag">LOD0</code> <code class="code-tag">LOD1</code> <code class="code-tag">LOD2</code>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <span class="card-icon">💥</span>
+        <div class="card-title red">Colisiones y Manifold</div>
+        <div class="card-text">
+          El <strong>physics engine</strong> (PhysX, Havok) requiere meshes manifold para calcular contactos. Un T-junction o cara colgante provoca que objetos "atraviesen" la geometría.<br><br>
+          <code class="code-tag red">Phantom Collision</code> <code class="code-tag red">Ghost Geometry</code>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <span class="card-icon">🗺️</span>
+        <div class="card-title gold">Voxels y Enumeración</div>
+        <div class="card-text">
+          Juegos como <strong>Minecraft o No Man's Sky</strong> usan representación volumétrica (voxels/octrees). Equivale a la "Enumeración" de CAD, discretizando el espacio en celdas.<br><br>
+          <code class="code-tag gold">SVO</code> <code class="code-tag gold">Marching Cubes</code>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ═══ TAB: HIERARCHY ═══ -->
+  <div class="panel-section" id="tab-hierarchy">
+    <div class="section-title">Explorador de jerarquía B-Rep</div>
+    <p style="color:var(--text-dim);font-size:0.9rem;margin-bottom:16px;font-family:'Share Tech Mono',monospace;">
+      // Haz clic en cada nodo para ver su definición y equivalente en motores de videojuego
+    </p>
+    <div class="hierarchy-container">
+      <div class="hierarchy-tree">
+        <div class="hierarchy-title">// ÁRBOL B-REP</div>
+        <div class="tree-node selected" onclick="selectNode('body')" id="node-body">
+          <div class="node-dot"></div>BODY
+        </div>
+        <div class="tree-node" onclick="selectNode('lump')" id="node-lump" style="padding-left:24px">
+          <span class="tree-connector">└─</span><div class="node-dot"></div>LUMP
+        </div>
+        <div class="tree-node" onclick="selectNode('shell')" id="node-shell" style="padding-left:44px">
+          <span class="tree-connector">└─</span><div class="node-dot"></div>SHELL
+        </div>
+        <div class="tree-node" onclick="selectNode('face')" id="node-face" style="padding-left:64px">
+          <span class="tree-connector">└─</span><div class="node-dot"></div>FACE
+          <span style="font-size:0.7rem;color:var(--text-dim);margin-left:4px">→ SURFACE</span>
+        </div>
+        <div class="tree-node" onclick="selectNode('loop')" id="node-loop" style="padding-left:84px">
+          <span class="tree-connector">└─</span><div class="node-dot"></div>LOOP
+        </div>
+        <div class="tree-node" onclick="selectNode('edge')" id="node-edge" style="padding-left:104px">
+          <span class="tree-connector">└─</span><div class="node-dot"></div>EDGE
+          <span style="font-size:0.7rem;color:var(--text-dim);margin-left:4px">→ CURVE</span>
+        </div>
+        <div class="tree-node" onclick="selectNode('vertex')" id="node-vertex" style="padding-left:124px">
+          <span class="tree-connector">└─</span><div class="node-dot"></div>VERTEX
+          <span style="font-size:0.7rem;color:var(--text-dim);margin-left:4px">→ (x,y,z)</span>
+        </div>
+      </div>
+
+      <div class="info-panel" id="infoPanel">
+        <div class="info-panel-title" id="infoTitle">BODY</div>
+        <div class="info-panel-dim" id="infoDim">// DIMENSIÓN: 3D — Objeto completo</div>
+        <div class="info-panel-desc" id="infoDesc">
+          El BODY es la entidad de más alto nivel. Representa el objeto geométrico completo. Puede contener múltiples LUMPs (piezas separadas) que forman parte del mismo conjunto.
+        </div>
+        <div class="info-panel-example" id="infoExample">
+          🎮 En Unreal Engine: equivale a un <strong>Actor</strong> o <strong>StaticMeshActor</strong> completo en la escena. Puede contener múltiples meshes hijos.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ TAB: 3D VIEWER ═══ -->
+  <div class="panel-section" id="tab-viewer3d">
+    <div class="section-title">Visor 3D Interactivo — B-Rep & T-Rep en Tiempo Real</div>
+    <p style="color:var(--text-dim);font-size:0.88rem;margin-bottom:16px;font-family:'Share Tech Mono',monospace;">
+      // Arrastra para rotar · Scroll para zoom · Selecciona forma y modo de visualización
+    </p>
+    <div class="viewer3d-layout">
+      <div class="viewer3d-canvas-wrap">
+        <canvas id="three-canvas"></canvas>
+        <div class="viewer3d-overlay" id="viewer3d-overlay">
+          // MODO: WIREFRAME B-REP<br>
+          // SHAPE: CUBO<br>
+          // FACES: 6 | EDGES: 12 | VERTS: 8
+        </div>
+      </div>
+
+      <div class="viewer3d-controls">
+        <!-- Shapes -->
+        <div class="ctrl-block">
+          <div class="ctrl-block-title">// FORMAS</div>
+          <button class="shape-btn active" onclick="set3DShape('cube',this)">📦 Cubo (BODY simple)</button>
+          <button class="shape-btn" onclick="set3DShape('sphere',this)">🌐 Esfera tessellada</button>
+          <button class="shape-btn" onclick="set3DShape('cylinder',this)">🔵 Cilindro CAD</button>
+          <button class="shape-btn" onclick="set3DShape('torus',this)">🍩 Toro (genus-1)</button>
+          <button class="shape-btn" onclick="set3DShape('pyramid',this)">🔺 Pirámide doble</button>
+          <button class="shape-btn" onclick="set3DShape('tetra',this)">🔷 Tetraedro (simplex)</button>
+        </div>
+
+        <!-- Render modes -->
+        <div class="ctrl-block">
+          <div class="ctrl-block-title">// MODO DE RENDER</div>
+          <div class="toggle-row">
+            <span>Sólido (faces)</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="tog-solid" checked onchange="toggle3D('solid')">
+              <div class="toggle-slider"></div>
+            </label>
+          </div>
+          <div class="toggle-row">
+            <span>Wireframe (edges)</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="tog-wire" checked onchange="toggle3D('wire')">
+              <div class="toggle-slider"></div>
+            </label>
+          </div>
+          <div class="toggle-row">
+            <span>Vértices (points)</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="tog-verts" onchange="toggle3D('verts')">
+              <div class="toggle-slider"></div>
+            </label>
+          </div>
+          <div class="toggle-row">
+            <span>Normales de cara</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="tog-normals" onchange="toggle3D('normals')">
+              <div class="toggle-slider"></div>
+            </label>
+          </div>
+          <div class="toggle-row">
+            <span>Rotación auto</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="tog-rotate" checked onchange="toggle3D('rotate')">
+              <div class="toggle-slider"></div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Info -->
+        <div class="ctrl-block">
+          <div class="ctrl-block-title">// DATOS TOPOLÓGICOS</div>
+          <div class="info-badge" id="shape-info-badge">
+            <b>CUBO — B-Rep</b><br>
+            Faces: 6 | Edges: 12 | Verts: 8<br>
+            Euler: V-E+F = 8-12+6 = <b>2 ✓</b><br>
+            Género: 0 (esfera topológica)<br>
+            Manifold: <b>SÍ</b>
+          </div>
+          <div class="info-badge gold-badge" style="margin-top:8px" id="shape-game-badge">
+            <b>🎮 En videojuegos:</b><br>
+            Caja de colisión AABB. Base de props simples en Unity/Unreal.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ TAB: COMPARE B-REP vs T-REP ═══ -->
+  <div class="panel-section" id="tab-compare">
+    <div class="section-title">B-Rep vs T-Rep — Comparativa Visual</div>
+
+    <!-- Pipeline -->
+    <div class="pipeline-box">
+      <div class="pipeline-title">// PIPELINE CAD → VIDEOJUEGO</div>
+      <div class="pipeline-flow">
+        <div class="pipeline-step brep-step">B-REP<br><span style="font-size:0.65rem;opacity:0.7">Paramétrico<br>BODY/FACE/EDGE</span></div>
+        <div class="pipeline-arrow">→</div>
+        <div class="pipeline-step proc-step">TESSELLATION<br><span style="font-size:0.65rem;opacity:0.7">Discretización<br>por triángulos</span></div>
+        <div class="pipeline-arrow">→</div>
+        <div class="pipeline-step trep-step">T-REP<br><span style="font-size:0.65rem;opacity:0.7">Triangle Mesh<br>Vertex/Index Buffer</span></div>
+        <div class="pipeline-arrow">→</div>
+        <div class="pipeline-step proc-step">EXPORT<br><span style="font-size:0.65rem;opacity:0.7">.FBX / .OBJ<br>.GLTF / .STL</span></div>
+        <div class="pipeline-arrow">→</div>
+        <div class="pipeline-step" style="background:rgba(176,96,255,0.1);border:1px solid rgba(176,96,255,0.3);color:var(--purple)">ENGINE<br><span style="font-size:0.65rem;opacity:0.7">GPU Render<br>Physics / LOD</span></div>
+      </div>
+    </div>
+
+    <!-- Visual comparison canvases -->
+    <div class="compare-grid">
+      <div class="compare-card">
+        <div class="compare-card-header brep">
+          <span>◈</span> B-Rep — Boundary Representation
+        </div>
+        <div class="compare-canvas-wrap">
+          <canvas class="compare-canvas" id="brep-canvas" width="280" height="220"></canvas>
+        </div>
+        <div class="compare-info">
+          <div class="compare-row"><span class="label">PRIMITIVA</span><span class="val">Superficies paramétricas S(u,w)</span></div>
+          <div class="compare-row"><span class="label">EXACTITUD</span><span class="val">Exacta — curvas NURBS, B-spline</span></div>
+          <div class="compare-row"><span class="label">ENTIDADES</span><span class="val">BODY → LUMP → SHELL → FACE → LOOP → EDGE → VERTEX</span></div>
+          <div class="compare-row"><span class="label">TAMAÑO</span><span class="val">Compacto — pocos datos</span></div>
+          <div class="compare-row"><span class="label">GPU NATIVE</span><span class="val">❌ Necesita conversión</span></div>
+          <div class="compare-row"><span class="label">FORMATOS</span><span class="val">STEP, IGES, ACIS, Parasolid</span></div>
+        </div>
+      </div>
+
+      <div class="compare-card">
+        <div class="compare-card-header trep">
+          <span>▲</span> T-Rep — Triangular Representation
+        </div>
+        <div class="compare-canvas-wrap">
+          <canvas class="compare-canvas" id="trep-canvas" width="280" height="220"></canvas>
+        </div>
+        <div class="compare-info">
+          <div class="compare-row"><span class="label">PRIMITIVA</span><span class="val">Triángulos planos (2-simplex)</span></div>
+          <div class="compare-row"><span class="label">EXACTITUD</span><span class="val">Aproximada — depende de densidad</span></div>
+          <div class="compare-row"><span class="label">ENTIDADES</span><span class="val">Vertex Buffer + Index Buffer + Normal Buffer</span></div>
+          <div class="compare-row"><span class="label">TAMAÑO</span><span class="val">Grande — millones de triángulos</span></div>
+          <div class="compare-row"><span class="label">GPU NATIVE</span><span class="val">✅ Formato nativo de GPU</span></div>
+          <div class="compare-row"><span class="label">FORMATOS</span><span class="val">STL, OBJ, FBX, GLTF, PLY</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Difference table -->
+    <div class="pipeline-box">
+      <div class="pipeline-title">// TABLA COMPARATIVA DETALLADA</div>
+      <table class="diff-table">
+        <thead>
+          <tr>
+            <th>CRITERIO</th>
+            <th>B-REP</th>
+            <th>T-REP (Triangle Mesh)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Representación</td>
+            <td>Superficies paramétricas + topología</td>
+            <td>Lista de triángulos planos</td>
+          </tr>
+          <tr>
+            <td>Exactitud geométrica</td>
+            <td>Exacta (curvas y superficies reales)</td>
+            <td>Aproximada (error de tessellation)</td>
+          </tr>
+          <tr>
+            <td>Uso en GPU</td>
+            <td>Requiere pre-procesamiento</td>
+            <td>Nativo — Vertex/Index Buffer Object</td>
+          </tr>
+          <tr>
+            <td>Modificación</td>
+            <td>Fácil edición paramétrica</td>
+            <td>Difícil — requiere re-mesar</td>
+          </tr>
+          <tr>
+            <td>Física (CAD)</td>
+            <td>Cálculo analítico exacto de masa, inercia</td>
+            <td>Numérico aproximado</td>
+          </tr>
+          <tr>
+            <td>Física (Juegos)</td>
+            <td>No compatible directamente</td>
+            <td>PhysX, Bullet, Havok — nativo</td>
+          </tr>
+          <tr>
+            <td>LOD automático</td>
+            <td>Tessellation adaptativa por parámetro</td>
+            <td>QEM, simplificación de malla</td>
+          </tr>
+          <tr>
+            <td>Aplicación típica</td>
+            <td>CAD/CAM: CATIA, SolidWorks, STEP</td>
+            <td>Juegos: Unity, Unreal, Godot</td>
+          </tr>
+          <tr>
+            <td>Condición manifold</td>
+            <td>Garantizada por jerarquía BODY→FACE</td>
+            <td>Debe verificarse: max 2 tri por arista</td>
+          </tr>
+          <tr>
+            <td>Formato intercambio</td>
+            <td>STEP, IGES, Parasolid, ACIS</td>
+            <td>STL, OBJ, FBX, GLTF, PLY</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ═══ TAB: BUILDER ═══ -->
+  <div class="panel-section" id="tab-builder">
+    <div class="section-title">Constructor de Mesh — Detector de No-Variedades</div>
+
+    <!-- Presets row -->
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center">
+      <span style="font-family:'Share Tech Mono',monospace;font-size:0.72rem;color:var(--text-dim);letter-spacing:.1em;">// EJEMPLOS:</span>
+      <button class="game-btn blue"   style="font-size:0.72rem;padding:6px 12px" onclick="loadPreset('manifold')">✅ Manifold válido</button>
+      <button class="game-btn red"    style="font-size:0.72rem;padding:6px 12px" onclick="loadPreset('edge_multi')">⚠ Muchas caras/arista</button>
+      <button class="game-btn red"    style="font-size:0.72rem;padding:6px 12px" onclick="loadPreset('dangling_edge')">⚠ Arista colgante</button>
+      <button class="game-btn red"    style="font-size:0.72rem;padding:6px 12px" onclick="loadPreset('dangling_face')">⚠ Cara colgante</button>
+      <button class="game-btn red"    style="font-size:0.72rem;padding:6px 12px" onclick="loadPreset('complex_vertex')">⚠ Vértice complejo</button>
+      <button class="game-btn red"    style="font-size:0.72rem;padding:6px 12px" onclick="loadPreset('self_intersect')">⚠ Auto-intersección</button>
+    </div>
+
+    <div style="display:flex;gap:14px;flex-wrap:wrap">
+      <!-- Canvas -->
+      <div style="flex:2;min-width:300px">
+        <div class="canvas-wrapper" style="padding:12px">
+          <canvas id="meshCanvas" width="640" height="370"></canvas>
+          <div style="margin-top:10px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px">
+            <button class="game-btn blue"  onclick="gameMode='vertex';selectedVerts=[];drawMesh();updateStatus()">➕ Vértice</button>
+            <button class="game-btn gold"  onclick="addEdgeMode()">🔗 Arista</button>
+            <button class="game-btn green" onclick="addFaceMode()">▲ Cara</button>
+            <button class="game-btn red"   onclick="clearCanvas()">🗑 Limpiar</button>
+            <button class="game-btn" style="border-color:var(--purple);color:var(--purple);background:rgba(176,96,255,0.1)" onclick="checkManifold()">🔍 Analizar</button>
+          </div>
+          <div class="game-status" id="gameStatus" style="color:var(--text-dim)">
+            // Selecciona preset o dibuja tu propio mesh
+          </div>
+        </div>
+      </div>
+
+      <!-- Report panel -->
+      <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:10px">
+
+        <!-- Stats -->
+        <div class="ctrl-block">
+          <div class="ctrl-block-title">// ESTADÍSTICAS</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px" id="mesh-stats">
+            <div class="stat-cell"><div class="stat-val" id="st-v">0</div><div class="stat-lbl">VÉRTICES</div></div>
+            <div class="stat-cell"><div class="stat-val" id="st-e">0</div><div class="stat-lbl">ARISTAS</div></div>
+            <div class="stat-cell"><div class="stat-val" id="st-f">0</div><div class="stat-lbl">CARAS</div></div>
+            <div class="stat-cell"><div class="stat-val" id="st-euler" style="font-size:1rem">—</div><div class="stat-lbl">V-E+F</div></div>
+          </div>
+        </div>
+
+        <!-- Manifold report -->
+        <div class="ctrl-block" id="manifold-report-block" style="flex:1">
+          <div class="ctrl-block-title">// INFORME MANIFOLD</div>
+          <div id="manifold-report">
+            <div class="report-row idle" id="rep-edge-multi">
+              <span class="rep-icon">○</span>
+              <div>
+                <div class="rep-title">Muchas caras / arista</div>
+                <div class="rep-desc">Máx. 2 caras por arista</div>
+              </div>
+            </div>
+            <div class="report-row idle" id="rep-dangling-edge">
+              <span class="rep-icon">○</span>
+              <div>
+                <div class="rep-title">Arista colgante</div>
+                <div class="rep-desc">Arista sin caras adyacentes</div>
+              </div>
+            </div>
+            <div class="report-row idle" id="rep-dangling-face">
+              <span class="rep-icon">○</span>
+              <div>
+                <div class="rep-title">Cara colgante</div>
+                <div class="rep-desc">Cara con arista no compartida</div>
+              </div>
+            </div>
+            <div class="report-row idle" id="rep-complex-vertex">
+              <span class="rep-icon">○</span>
+              <div>
+                <div class="rep-title">Vértice complejo</div>
+                <div class="rep-desc">Vértice no aplanble localmente</div>
+              </div>
+            </div>
+            <div class="report-row idle" id="rep-self-intersect">
+              <span class="rep-icon">○</span>
+              <div>
+                <div class="rep-title">Auto-intersección</div>
+                <div class="rep-desc">Caras que se cruzan</div>
+              </div>
+            </div>
+          </div>
+          <div id="manifold-verdict" style="margin-top:10px;padding:10px;border-radius:4px;font-family:'Share Tech Mono',monospace;font-size:0.75rem;text-align:center;background:rgba(0,200,255,0.04);border:1px solid var(--border);color:var(--text-dim)">
+            Presiona 🔍 Analizar para verificar
+          </div>
+        </div>
+
+        <!-- Idea clave -->
+        <div class="ctrl-block" style="background:rgba(255,208,96,0.04);border-color:rgba(255,208,96,0.2)">
+          <div class="ctrl-block-title" style="color:var(--gold)">// IDEA CLAVE</div>
+          <div style="font-size:0.85rem;color:var(--text);line-height:1.6;font-style:italic">
+            "Si al hacer zoom en un punto la geometría no parece un plano o una línea, entonces <span style="color:var(--red);font-weight:700">no es manifold</span>."
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Instruction strip -->
+    <div class="game-instructions" style="margin-top:12px">
+      <span>HERRAMIENTAS:</span>
+      [VÉRTICE] click libre para añadir &nbsp;|&nbsp;
+      [ARISTA] click en 2 vértices &nbsp;|&nbsp;
+      [CARA] click en 3 vértices (auto-crea aristas) &nbsp;|&nbsp;
+      <span>[ANALIZAR]</span> detecta los 5 tipos de no-variedad del frame de la presentación
+    </div>
+  </div>
+
+  <!-- ═══ TAB: QUIZ ═══ -->
+  <div class="panel-section" id="tab-quiz">
+    <div class="section-title">Quiz Boss — Topología & B-Rep</div>
+
+    <div class="quiz-box" id="quizBox">
+      <div class="question-counter" id="qCounter">// PREGUNTA 1 de 8</div>
+      <div class="question-text" id="qText"></div>
+      <div class="question-context" id="qContext" style="display:none"></div>
+      <div class="options-grid" id="optionsGrid"></div>
+      <div class="feedback-box" id="feedbackBox"></div>
+      <button class="next-btn" id="nextBtn" onclick="nextQuestion()">SIGUIENTE PREGUNTA →</button>
+    </div>
+
+    <div class="result-box" id="resultBox">
+      <div class="result-grade" id="resultGrade"></div>
+      <div class="result-msg" id="resultMsg"></div>
+      <button class="restart-btn" onclick="restartQuiz()">⟳ JUGAR DE NUEVO</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── STATE ──
+let totalScore = 0;
+let streak = 0;
+let completedSections = new Set();
+let currentQ = 0;
+let quizAnswered = false;
+
+// ── TABS ──
+function showTab(name, btn) {
+  document.querySelectorAll('.panel-section').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  if (btn) btn.classList.add('active');
+  if (name === 'quiz') loadQuestion();
+  if (name === 'viewer3d') { init3DViewer(); }
+  if (name === 'compare') { drawCompareCanvases(); }
+}
+
+// ── HUD ──
+function updateHUD() {
+  document.getElementById('score').textContent = String(totalScore).padStart(3,'0');
+  document.getElementById('streak').textContent = '×' + streak;
+  const pct = Math.round((completedSections.size / 4) * 100);
+  document.getElementById('progress').textContent = pct + '%';
+  document.getElementById('progressBar').style.width = pct + '%';
+}
+
+// ── HIERARCHY EXPLORER ──
+const nodeData = {
+  body: {
+    title: 'BODY',
+    dim: '// DIMENSIÓN: 3D — Objeto completo',
+    desc: 'El BODY es la entidad de más alto nivel. Representa el objeto geométrico completo. Puede contener múltiples LUMPs (piezas separadas) que forman parte del mismo conjunto.',
+    example: '🎮 En <strong>Unreal Engine</strong>: equivale a un <strong>Actor</strong> o <strong>StaticMeshActor</strong> completo en la escena. Contiene todos los componentes de malla del objeto.'
+  },
+  lump: {
+    title: 'LUMP',
+    dim: '// DIMENSIÓN: 3D — Componente conexa',
+    desc: 'Un LUMP es una componente conexa del BODY. Si el objeto tiene partes separadas (no unidas), cada parte es un LUMP independiente. La conexidad garantiza que la pieza sea un sólido coherente.',
+    example: '🎮 En <strong>Unity</strong>: equivale a un <strong>MeshFilter</strong> separado o sub-mesh. Un personaje con armadura separada del cuerpo tiene múltiples LUMPs.'
+  },
+  shell: {
+    title: 'SHELL',
+    dim: '// DIMENSIÓN: 2D — Superficie envolvente',
+    desc: 'El SHELL es la "piel" del LUMP: una 2-variedad cerrada sin frontera. Define el límite exterior del sólido. Un LUMP puede tener SHELLs adicionales para cavidades internas.',
+    example: '🎮 En <strong>Blender/Maya</strong>: el SHELL exterior corresponde al mesh principal exportado. Los SHELLs internos son geometría de cavidades (agujeros interiores).'
+  },
+  face: {
+    title: 'FACE + SURFACE S(u,w)',
+    dim: '// DIMENSIÓN: 2D — Cara con referencia geométrica',
+    desc: 'Una FACE es un subconjunto conexo del SHELL con frontera. Cada FACE referencia una geometría subyacente: superficie paramétrica S(u,w), plano, cilindro, etc. Tiene uno o más LOOPs.',
+    example: '🎮 En motores de juego: equivale a un <strong>polígono</strong> o grupo de triángulos con el mismo material. En UV mapping, cada FACE tiene su propio espacio de texturas.'
+  },
+  loop: {
+    title: 'LOOP',
+    dim: '// DIMENSIÓN: 1D — Contorno cerrado',
+    desc: 'Un LOOP es una 1-variedad cerrada que define el borde de una FACE. El LOOP exterior (CCW visto desde la normal) define el contorno principal. LOOPs interiores (CW) definen huecos.',
+    example: '🎮 En <strong>UV Unwrapping</strong>: los LOOPs corresponden a los <strong>Edge Loops</strong> de rigging. Definen zonas de deformación en personajes animados.'
+  },
+  edge: {
+    title: 'EDGE + CURVE C(u)',
+    dim: '// DIMENSIÓN: 1D — Arista con referencia geométrica',
+    desc: 'Una EDGE es una 1-variedad con frontera que pertenece a un LOOP. Referencia una curva geométrica C(u). La regla manifold dice: cada EDGE pertenece a máximo 2 FACEs.',
+    example: '🎮 <strong>Regla crítica para juegos</strong>: si una arista tiene +2 caras → el physics engine (PhysX, Havok) no puede calcular la normal de contacto → objetos atraviesan el suelo.'
+  },
+  vertex: {
+    title: 'VERTEX + PUNTO (x,y,z)',
+    dim: '// DIMENSIÓN: 0D — Punto en el espacio',
+    desc: 'El VERTEX es la entidad más básica: un punto geométrico en R³ con coordenadas (x,y,z). Define los extremos de las EDGEs y almacena atributos como posición, normal y UV.',
+    example: '🎮 En <strong>Vertex Shaders</strong> de GLSL/HLSL: cada VERTEX lleva posición, normal, tangente, color y UV. El GPU procesa millones de vértices por segundo en paralelo.'
+  }
+};
+
+function selectNode(id) {
+  document.querySelectorAll('.tree-node').forEach(n => n.classList.remove('selected'));
+  document.getElementById('node-' + id).classList.add('selected');
+  const d = nodeData[id];
+  document.getElementById('infoTitle').textContent = d.title;
+  document.getElementById('infoDim').textContent = d.dim;
+  document.getElementById('infoDesc').textContent = d.desc;
+  document.getElementById('infoExample').innerHTML = d.example;
+  completedSections.add('hierarchy_' + id);
+  if (completedSections.size >= 7) { completedSections.add('hierarchy'); updateHUD(); }
+}
+
+// ── CANVAS MESH BUILDER ──
+const canvas = document.getElementById('meshCanvas');
+const ctx = canvas.getContext('2d');
+
+let vertices = [];
+let edges = [];
+let faces = [];
+let gameMode = 'vertex';
+let selectedVerts = [];
+
+function getCanvasPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  return {
+    x: (e.clientX - rect.left) * scaleX,
+    y: (e.clientY - rect.top) * scaleY
+  };
+}
+
+function findNearVertex(x, y, r = 16) {
+  for (let i = 0; i < vertices.length; i++) {
+    const d = Math.hypot(vertices[i].x - x, vertices[i].y - y);
+    if (d < r) return i;
+  }
+  return -1;
+}
+
+function findEdge(i, j) {
+  return edges.findIndex(e =>
+    (e[0] === i && e[1] === j) || (e[0] === j && e[1] === i)
+  );
+}
+
+canvas.addEventListener('click', function(e) {
+  const pos = getCanvasPos(e);
+
+  if (gameMode === 'vertex') {
+    const hit = findNearVertex(pos.x, pos.y);
+    if (hit === -1) {
+      vertices.push({ x: pos.x, y: pos.y });
+      totalScore += 5;
+      updateHUD();
+    }
+    selectedVerts = [];
+    drawMesh();
+    updateStatus();
+
+  } else if (gameMode === 'edge') {
+    const hit = findNearVertex(pos.x, pos.y);
+    if (hit !== -1) {
+      if (!selectedVerts.includes(hit)) selectedVerts.push(hit);
+      if (selectedVerts.length === 2) {
+        const [a, b] = selectedVerts;
+        if (a !== b && findEdge(a, b) === -1) {
+          edges.push([a, b]);
+          totalScore += 10;
+        }
+        selectedVerts = [];
+      }
+      drawMesh();
+      updateStatus();
+    }
+
+  } else if (gameMode === 'face') {
+    const hit = findNearVertex(pos.x, pos.y);
+    if (hit !== -1) {
+      if (!selectedVerts.includes(hit)) selectedVerts.push(hit);
+      if (selectedVerts.length === 3) {
+        const [a, b, c] = selectedVerts;
+        // ensure edges exist
+        if (findEdge(a, b) === -1) edges.push([a, b]);
+        if (findEdge(b, c) === -1) edges.push([b, c]);
+        if (findEdge(a, c) === -1) edges.push([a, c]);
+        faces.push([a, b, c]);
+        totalScore += 20;
+        streak++;
+        selectedVerts = [];
+        completedSections.add('builder');
+        updateHUD();
+        drawMesh();
+        updateStatus();
+      } else {
+        drawMesh();
+        updateStatus('Selecciona ' + (3 - selectedVerts.length) + ' vértice(s) más para la cara');
+      }
+    }
+  }
+});
+
+function addEdgeMode() { gameMode = 'edge'; selectedVerts = []; updateStatus(); }
+function addFaceMode() { gameMode = 'face'; selectedVerts = []; updateStatus(); }
+
+function updateStatus(msg) {
+  const el = document.getElementById('gameStatus');
+  const modeLabels = { vertex: '[ MODO: AÑADIR VÉRTICE ]', edge: '[ MODO: AÑADIR ARISTA ]', face: '[ MODO: AÑADIR CARA ]' };
+  el.style.color = 'var(--blue)';
+  el.textContent = msg || modeLabels[gameMode] + ' — Vértices: ' + vertices.length + ' | Aristas: ' + edges.length + ' | Caras: ' + faces.length;
+  updateStats();
+}
+
+function clearCanvas() {
+  vertices = []; edges = []; faces = [];
+  selectedVerts = [];
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawMesh();
+  updateStats();
+  resetReport();
+  const s = document.getElementById('gameStatus');
+  s.style.color = 'var(--text-dim)';
+  s.textContent = '// Canvas limpiado — selecciona preset o dibuja tu mesh';
+}
+
+// ── PRESETS ──
+function loadPreset(name) {
+  vertices = []; edges = []; faces = []; selectedVerts = [];
+  const W = 640, H = 370;
+  const cx = W/2, cy = H/2;
+
+  if (name === 'manifold') {
+    // Simple closed strip of 4 triangles — valid manifold
+    vertices = [
+      {x:cx-120,y:cy+60}, {x:cx,y:cy+60}, {x:cx+120,y:cy+60},
+      {x:cx-60, y:cy-60}, {x:cx+60, y:cy-60}
+    ];
+    faces = [[0,1,3],[1,4,3],[1,2,4]];
+    faces.forEach(([a,b,c]) => {
+      if (findEdge(a,b)<0) edges.push([a,b]);
+      if (findEdge(b,c)<0) edges.push([b,c]);
+      if (findEdge(a,c)<0) edges.push([a,c]);
+    });
+
+  } else if (name === 'edge_multi') {
+    // 4 triangles sharing ONE central edge → 4 faces on that edge = non-manifold
+    vertices = [
+      {x:cx,   y:cy-20}, {x:cx,   y:cy+20},  // shared edge
+      {x:cx-110,y:cy-90},{x:cx+110,y:cy-90},
+      {x:cx-110,y:cy+90},{x:cx+110,y:cy+90}
+    ];
+    faces = [[0,1,2],[0,1,3],[0,1,4],[0,1,5]];
+    faces.forEach(([a,b,c]) => {
+      if (findEdge(a,b)<0) edges.push([a,b]);
+      if (findEdge(b,c)<0) edges.push([b,c]);
+      if (findEdge(a,c)<0) edges.push([a,c]);
+    });
+
+  } else if (name === 'dangling_edge') {
+    // Two triangles sharing an edge + one extra dangling edge with no face
+    vertices = [
+      {x:cx-100,y:cy+60},{x:cx+100,y:cy+60},
+      {x:cx,    y:cy-60},
+      {x:cx+200,y:cy-120}  // isolated vertex connected by dangling edge
+    ];
+    faces = [[0,1,2]];
+    edges = [[0,1],[1,2],[0,2], [1,3]]; // [1,3] dangling
+
+  } else if (name === 'dangling_face') {
+    // Two faces properly sharing an edge + one "hanging" face touching only at a vertex
+    vertices = [
+      {x:cx-120,y:cy+50},{x:cx,y:cy+50},{x:cx+120,y:cy+50},
+      {x:cx-60, y:cy-50},{x:cx+60, y:cy-50},
+      {x:cx+180,y:cy-120},{x:cx+260,y:cy-50} // hanging face
+    ];
+    faces = [[0,1,3],[1,2,4],[2,5,6]];
+    faces.forEach(([a,b,c]) => {
+      if (findEdge(a,b)<0) edges.push([a,b]);
+      if (findEdge(b,c)<0) edges.push([b,c]);
+      if (findEdge(a,c)<0) edges.push([a,c]);
+    });
+
+  } else if (name === 'complex_vertex') {
+    // Two separate "fans" sharing only vertex 0 — bowtie / hourglass
+    vertices = [
+      {x:cx,   y:cy},      // shared complex vertex
+      {x:cx-130,y:cy-80},{x:cx-60,y:cy-120},{x:cx-130,y:cy+80},{x:cx-60,y:cy+120},
+      {x:cx+130,y:cy-80},{x:cx+60,y:cy-120},{x:cx+130,y:cy+80},{x:cx+60,y:cy+120}
+    ];
+    faces = [[0,1,2],[0,3,4],[0,5,6],[0,7,8]];
+    faces.forEach(([a,b,c]) => {
+      if (findEdge(a,b)<0) edges.push([a,b]);
+      if (findEdge(b,c)<0) edges.push([b,c]);
+      if (findEdge(a,c)<0) edges.push([a,c]);
+    });
+
+  } else if (name === 'self_intersect') {
+    // Two triangles that geometrically cross each other in 2D
+    vertices = [
+      {x:cx-130,y:cy-80},{x:cx+130,y:cy+80}, // tri A
+      {x:cx-50, y:cy+90},
+      {x:cx+130,y:cy-80},{x:cx-130,y:cy+80}, // tri B (flipped)
+      {x:cx+50, y:cy-90}
+    ];
+    faces = [[0,1,2],[3,4,5]];
+    faces.forEach(([a,b,c]) => {
+      if (findEdge(a,b)<0) edges.push([a,b]);
+      if (findEdge(b,c)<0) edges.push([b,c]);
+      if (findEdge(a,c)<0) edges.push([a,c]);
+    });
+  }
+
+  updateStats();
+  drawMesh();
+  resetReport();
+  const status = document.getElementById('gameStatus');
+  const labels = {
+    manifold:       '// PRESET: Mesh manifold válido — presiona 🔍 Analizar',
+    edge_multi:     '// PRESET: 4 caras comparten la arista central — presiona 🔍 Analizar',
+    dangling_edge:  '// PRESET: Arista [v1→v3] sin ninguna cara — presiona 🔍 Analizar',
+    dangling_face:  '// PRESET: Triángulo [v2,v5,v6] conectado sólo por vértice — presiona 🔍 Analizar',
+    complex_vertex: '// PRESET: Cuatro fans comparten sólo el vértice v0 (bowtie) — presiona 🔍 Analizar',
+    self_intersect: '// PRESET: Dos triángulos con aristas que se cruzan — presiona 🔍 Analizar'
+  };
+  status.style.color = 'var(--gold)';
+  status.textContent = labels[name];
+}
+
+// ── UPDATE STATS HUD ──
+function updateStats() {
+  document.getElementById('st-v').textContent = vertices.length;
+  document.getElementById('st-e').textContent = edges.length;
+  document.getElementById('st-f').textContent = faces.length;
+  const euler = vertices.length - edges.length + faces.length;
+  const el = document.getElementById('st-euler');
+  el.textContent = isNaN(euler) || vertices.length === 0 ? '—' : euler;
+  el.style.color = euler === 2 ? 'var(--green)' : euler === 0 ? 'var(--gold)' : 'var(--blue)';
+}
+
+// ── RESET REPORT PANEL ──
+function resetReport() {
+  ['rep-edge-multi','rep-dangling-edge','rep-dangling-face','rep-complex-vertex','rep-self-intersect'].forEach(id => {
+    const el = document.getElementById(id);
+    el.className = 'report-row idle';
+    el.querySelector('.rep-icon').textContent = '○';
+  });
+  const v = document.getElementById('manifold-verdict');
+  v.style.background = 'rgba(0,200,255,0.04)';
+  v.style.borderColor = 'var(--border)';
+  v.style.color = 'var(--text-dim)';
+  v.textContent = 'Presiona 🔍 Analizar para verificar';
+}
+
+// ── SET REPORT ROW ──
+function setReportRow(id, pass, note) {
+  const el = document.getElementById(id);
+  el.className = 'report-row ' + (pass ? 'ok' : 'fail');
+  el.querySelector('.rep-icon').textContent = pass ? '✓' : '✗';
+  if (note) el.querySelector('.rep-desc').textContent = note;
+}
+
+// ── GEOMETRY HELPERS ──
+function segsIntersect(ax,ay,bx,by,cx2,cy2,dx,dy) {
+  // Returns true if segment AB crosses CD (excluding shared endpoints)
+  function cross(ux,uy,vx,vy){ return ux*vy - uy*vx; }
+  function sub(px,py,qx,qy){ return [px-qx, py-qy]; }
+  const [r0,r1] = sub(bx,by,ax,ay);
+  const [s0,s1] = sub(dx,dy,cx2,cy2);
+  const denom = cross(r0,r1,s0,s1);
+  if (Math.abs(denom) < 1e-9) return false;
+  const [d0,d1] = sub(cx2,cy2,ax,ay);
+  const t = cross(d0,d1,s0,s1) / denom;
+  const u = cross(d0,d1,r0,r1) / denom;
+  return t > 0.001 && t < 0.999 && u > 0.001 && u < 0.999;
+}
+
+// ── FULL MANIFOLD CHECK ──
+function checkManifold() {
+  const status = document.getElementById('gameStatus');
+  if (faces.length === 0 && edges.length === 0) {
+    status.style.color = 'var(--gold)';
+    status.textContent = '⚠ El mesh está vacío — añade vértices, aristas y caras primero';
+    return;
+  }
+
+  // ── 1. COUNT FACES PER EDGE ──
+  const edgeFaceCount = {};
+  faces.forEach(f => {
+    [[f[0],f[1]],[f[1],f[2]],[f[0],f[2]]].forEach(([a,b]) => {
+      const key = Math.min(a,b)+'-'+Math.max(a,b);
+      edgeFaceCount[key] = (edgeFaceCount[key]||0) + 1;
+    });
+  });
+
+  // ── 2. FIVE CHECKS ──
+
+  // (a) Muchas caras en una arista — any edge with >2 faces
+  const multiEdgeKeys = new Set(
+    Object.entries(edgeFaceCount).filter(([,v])=>v>2).map(([k])=>k)
+  );
+  const hasMultiEdge = multiEdgeKeys.size > 0;
+  setReportRow('rep-edge-multi', !hasMultiEdge,
+    hasMultiEdge ? `${multiEdgeKeys.size} arista(s) con >2 caras` : 'Todas las aristas tienen ≤2 caras');
+
+  // (b) Aristas colgantes — edge in edges[] but not in any face (face-count = 0)
+  const danglingEdgeIdxs = [];
+  edges.forEach(([a,b], i) => {
+    const key = Math.min(a,b)+'-'+Math.max(a,b);
+    if ((edgeFaceCount[key]||0) === 0) danglingEdgeIdxs.push(i);
+  });
+  const hasDanglingEdge = danglingEdgeIdxs.length > 0;
+  setReportRow('rep-dangling-edge', !hasDanglingEdge,
+    hasDanglingEdge ? `${danglingEdgeIdxs.length} arista(s) sin caras adyacentes` : 'Ninguna arista colgante');
+
+  // (c) Caras colgantes — face whose edges are each only used by 1 face (boundary but isolated)
+  //     Specifically: a face where ALL three edges have count=1 (no neighbour on any side)
+  const danglingFaceIdxs = faces.reduce((acc, f, i) => {
+    const counts = [[f[0],f[1]],[f[1],f[2]],[f[0],f[2]]].map(([a,b])=>{
+      const k = Math.min(a,b)+'-'+Math.max(a,b);
+      return edgeFaceCount[k]||0;
+    });
+    // isolated face: all edges used only once AND there are other faces
+    if (counts.every(c=>c===1) && faces.length > 1) acc.push(i);
+    return acc;
+  }, []);
+  const hasDanglingFace = danglingFaceIdxs.length > 0 && danglingFaceIdxs.length < faces.length;
+  setReportRow('rep-dangling-face', !hasDanglingFace,
+    hasDanglingFace ? `${danglingFaceIdxs.length} cara(s) sin vecinos en ninguna arista` : 'Ninguna cara aislada');
+
+  // (d) Vértice complejo — vertex v where the set of faces touching v forms >1 disconnected fan
+  const complexVertexIdxs = [];
+  vertices.forEach((_, vi) => {
+    // find all face indices that touch vi
+    const touchFaces = faces.reduce((acc,f,fi)=>{ if(f.includes(vi)) acc.push(fi); return acc; },[]);
+    if (touchFaces.length < 2) return;
+    // build adjacency among those faces (two faces adjacent if they share an edge that includes vi)
+    const adj = Array.from({length:touchFaces.length},()=>[]);
+    for (let i=0;i<touchFaces.length;i++) {
+      for (let j=i+1;j<touchFaces.length;j++) {
+        const fi = faces[touchFaces[i]], fj = faces[touchFaces[j]];
+        const shared = fi.filter(v=>fj.includes(v)&&v!==vi);
+        if (shared.length>0) { adj[i].push(j); adj[j].push(i); }
+      }
+    }
+    // BFS to count connected components
+    const vis = new Array(touchFaces.length).fill(false);
+    let comps = 0;
+    for (let s=0;s<touchFaces.length;s++) {
+      if (vis[s]) continue;
+      comps++;
+      const q=[s]; vis[s]=true;
+      while(q.length){ const cur=q.shift(); adj[cur].forEach(nb=>{ if(!vis[nb]){vis[nb]=true;q.push(nb);} }); }
+    }
+    if (comps > 1) complexVertexIdxs.push(vi);
+  });
+  const hasComplexVertex = complexVertexIdxs.length > 0;
+  setReportRow('rep-complex-vertex', !hasComplexVertex,
+    hasComplexVertex ? `v${complexVertexIdxs.join(', v')} no aplanables localmente` : 'Todos los vértices son simples');
+
+  // (e) Auto-intersección — check each pair of face edges for 2D crossing
+  const faceEdgePairs = [];
+  faces.forEach(f => {
+    faceEdgePairs.push([f[0],f[1]]); faceEdgePairs.push([f[1],f[2]]); faceEdgePairs.push([f[0],f[2]]);
+  });
+  let selfIntersectCount = 0;
+  const selfIntersectEdgePairs = [];
+  for (let i=0;i<faceEdgePairs.length;i++) {
+    for (let j=i+1;j<faceEdgePairs.length;j++) {
+      const [a,b] = faceEdgePairs[i], [c,d] = faceEdgePairs[j];
+      if (a===c||a===d||b===c||b===d) continue; // shared vertex — skip
+      if (!vertices[a]||!vertices[b]||!vertices[c]||!vertices[d]) continue;
+      if (segsIntersect(vertices[a].x,vertices[a].y,vertices[b].x,vertices[b].y,
+                         vertices[c].x,vertices[c].y,vertices[d].x,vertices[d].y)) {
+        selfIntersectCount++;
+        selfIntersectEdgePairs.push([a,b,c,d]);
+      }
+    }
+  }
+  const hasSelfIntersect = selfIntersectCount > 0;
+  setReportRow('rep-self-intersect', !hasSelfIntersect,
+    hasSelfIntersect ? `${selfIntersectCount} par(es) de aristas se cruzan` : 'Sin auto-intersecciones detectadas');
+
+  // ── VERDICT ──
+  const allOk = !hasMultiEdge && !hasDanglingEdge && !hasDanglingFace && !hasComplexVertex && !hasSelfIntersect;
+  const verdict = document.getElementById('manifold-verdict');
+  if (allOk) {
+    verdict.style.background = 'rgba(0,255,136,0.1)';
+    verdict.style.borderColor = 'rgba(0,255,136,0.4)';
+    verdict.style.color = 'var(--green)';
+    verdict.textContent = '✓ MANIFOLD VÁLIDO — geometría correcta';
+    status.style.color = 'var(--green)';
+    status.textContent = '✓ MANIFOLD VÁLIDO — Pasa los 5 criterios. ¡Physics engine puede usarla!';
+    totalScore += 50; streak++;
+  } else {
+    const errCount = [hasMultiEdge,hasDanglingEdge,hasDanglingFace,hasComplexVertex,hasSelfIntersect].filter(Boolean).length;
+    verdict.style.background = 'rgba(255,58,58,0.1)';
+    verdict.style.borderColor = 'rgba(255,58,58,0.4)';
+    verdict.style.color = 'var(--red)';
+    verdict.textContent = `✗ NO-MANIFOLD — ${errCount} tipo(s) de violación detectados`;
+    status.style.color = 'var(--red)';
+    status.textContent = `✗ NO-MANIFOLD — ${errCount} tipo(s) de problema. Ver informe →`;
+    streak = 0;
+  }
+
+  updateStats();
+  updateHUD();
+  drawMesh(edgeFaceCount, multiEdgeKeys, danglingEdgeIdxs, complexVertexIdxs, selfIntersectEdgePairs, danglingFaceIdxs);
+  completedSections.add('builder');
+}
+
+function drawMesh(edgeFaceCount, multiEdgeKeys, danglingEdgeIdxs, complexVertexIdxs, selfIntersectPairs, danglingFaceIdxs) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(0,200,255,0.05)';
+  ctx.lineWidth = 1;
+  for (let x=0;x<canvas.width;x+=30){ ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke(); }
+  for (let y=0;y<canvas.height;y+=30){ ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke(); }
+
+  // ── FACES ──
+  faces.forEach((f, fi) => {
+    if (!vertices[f[0]]||!vertices[f[1]]||!vertices[f[2]]) return;
+    ctx.beginPath();
+    ctx.moveTo(vertices[f[0]].x,vertices[f[0]].y);
+    ctx.lineTo(vertices[f[1]].x,vertices[f[1]].y);
+    ctx.lineTo(vertices[f[2]].x,vertices[f[2]].y);
+    ctx.closePath();
+    // Highlight dangling faces in orange
+    const isDangling = danglingFaceIdxs && danglingFaceIdxs.includes(fi);
+    ctx.fillStyle = isDangling ? 'rgba(255,140,0,0.2)' : `hsla(${fi*60+180},80%,60%,0.11)`;
+    ctx.fill();
+  });
+
+  // ── SELF-INTERSECT HIGHLIGHT ──
+  if (selfIntersectPairs && selfIntersectPairs.length > 0) {
+    selfIntersectPairs.forEach(([a,b,c,d]) => {
+      if (!vertices[a]||!vertices[b]||!vertices[c]||!vertices[d]) return;
+      // find crossing point
+      const ax=vertices[a].x,ay=vertices[a].y,bx=vertices[b].x,by=vertices[b].y;
+      const cx2=vertices[c].x,cy2=vertices[c].y,dx=vertices[d].x,dy=vertices[d].y;
+      function cross(ux,uy,vx,vy){ return ux*vy-uy*vx; }
+      const r0=bx-ax,r1=by-ay,s0=dx-cx2,s1=dy-cy2;
+      const denom=cross(r0,r1,s0,s1);
+      if (Math.abs(denom)>1e-9){
+        const t=cross(cx2-ax,cy2-ay,s0,s1)/denom;
+        const ix=ax+t*r0, iy=ay+t*r1;
+        ctx.beginPath(); ctx.arc(ix,iy,10,0,Math.PI*2);
+        ctx.strokeStyle='rgba(255,58,58,0.6)'; ctx.lineWidth=2;
+        ctx.setLineDash([3,3]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle='rgba(255,58,58,0.15)'; ctx.fill();
+      }
+    });
+  }
+
+  // ── EDGES ──
+  edges.forEach(([a,b], ei) => {
+    if (!vertices[a]||!vertices[b]) return;
+    const key = Math.min(a,b)+'-'+Math.max(a,b);
+    const count = edgeFaceCount ? (edgeFaceCount[key]||0) : 0;
+    const isDangling = danglingEdgeIdxs && danglingEdgeIdxs.includes(ei);
+    const isMulti    = multiEdgeKeys   && multiEdgeKeys.has(key);
+
+    let color, width, dash = [];
+    if (isMulti)       { color='#ff3a3a'; width=3.5; }
+    else if (isDangling){ color='#ff9800'; width=3; dash=[6,4]; }
+    else if (count===2) { color='#00ff88'; width=2; }
+    else                { color='rgba(0,200,255,0.6)'; width=1.5; }
+
+    ctx.beginPath();
+    ctx.moveTo(vertices[a].x,vertices[a].y);
+    ctx.lineTo(vertices[b].x,vertices[b].y);
+    ctx.strokeStyle=color; ctx.lineWidth=width;
+    ctx.shadowBlur=isMulti||isDangling ? 12 : 4;
+    ctx.shadowColor=color;
+    ctx.setLineDash(dash);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.shadowBlur=0;
+
+    // Label for dangling edges
+    if (isDangling) {
+      const mx=(vertices[a].x+vertices[b].x)/2, my=(vertices[a].y+vertices[b].y)/2;
+      ctx.font='bold 10px Share Tech Mono, monospace';
+      ctx.fillStyle='#ff9800';
+      ctx.fillText('colgante',mx+6,my-6);
+    }
+  });
+
+  // Ghost line when building an edge
+  if (gameMode==='edge' && selectedVerts.length===1 && vertices[selectedVerts[0]]) {
+    ctx.beginPath();
+    ctx.setLineDash([4,4]);
+    ctx.moveTo(vertices[selectedVerts[0]].x,vertices[selectedVerts[0]].y);
+    ctx.strokeStyle='rgba(255,208,96,0.5)'; ctx.lineWidth=1.5;
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+
+  // ── VERTICES ──
+  vertices.forEach((v,i) => {
+    const isSelected = selectedVerts.includes(i);
+    const isComplex  = complexVertexIdxs && complexVertexIdxs.includes(i);
+    const r = isComplex ? 10 : isSelected ? 8 : 5;
+    const color = isComplex ? '#ff3a3a' : isSelected ? '#ffd060' : '#00c8ff';
+
+    // outer ring for complex vertices
+    if (isComplex) {
+      ctx.beginPath(); ctx.arc(v.x,v.y,14,0,Math.PI*2);
+      ctx.strokeStyle='rgba(255,58,58,0.4)'; ctx.lineWidth=1.5;
+      ctx.setLineDash([3,3]); ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    ctx.beginPath(); ctx.arc(v.x,v.y,r,0,Math.PI*2);
+    ctx.fillStyle=color;
+    ctx.shadowBlur=14; ctx.shadowColor=color;
+    ctx.fill(); ctx.shadowBlur=0;
+
+    ctx.font = (isComplex?'bold ':'')+'10px Share Tech Mono, monospace';
+    ctx.fillStyle = isComplex ? '#ff3a3a' : 'rgba(200,220,255,0.75)';
+    ctx.fillText('v'+i, v.x+r+3, v.y-4);
+    if (isComplex) ctx.fillText('⚠', v.x-6, v.y-14);
+  });
+
+  // Legend (only when analysis ran)
+  if (edgeFaceCount) {
+    const legend = [
+      {color:'#00ff88', label:'arista válida (2 caras)'},
+      {color:'#ff3a3a', label:'muchas caras (>2)'},
+      {color:'#ff9800', label:'arista colgante (0 caras)'},
+      {color:'#ff3a3a', label:'vértice complejo ⚠'},
+    ];
+    let lx=10, ly=canvas.height-16;
+    ctx.font='9px Share Tech Mono, monospace';
+    legend.forEach(({color,label}) => {
+      ctx.fillStyle=color; ctx.beginPath(); ctx.arc(lx+4,ly-3,4,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='rgba(200,220,255,0.5)'; ctx.fillText(label,lx+12,ly);
+      lx += ctx.measureText(label).width + 28;
+    });
+  }
+}
+
+// ── QUIZ ──
+const questions = [
+  {
+    text: '¿Qué condición debe cumplir una arista en una malla manifold válida para un motor de videojuego?',
+    context: '// PHYSICS ENGINE CHECK: Para calcular la respuesta a colisiones, el motor necesita la normal del plano de contacto, que se define a partir de las caras adyacentes a cada arista.',
+    options: ['Pertenecer a exactamente 1 cara', 'Pertenecer a máximo 2 caras', 'Pertenecer a mínimo 3 caras', 'No tener restricciones'],
+    correct: 1,
+    feedback: '✓ CORRECTO. La regla fundamental de manifold: cada arista comparte máximo 2 caras. Con más de 2, el engine no puede definir una normal única → colisiones fantasma.'
+  },
+  {
+    text: '¿Cuál es el equivalente de la representación T-Rep (Triangular) en el contexto de motores gráficos?',
+    context: '// GPU PIPELINE: La unidad de procesamiento gráfico (GPU) opera de forma nativa con primitivas simples y eficientes.',
+    options: ['CSG Brush', 'Malla de triángulos (Triangle Mesh)', 'B-Rep BODY', 'Voxel Grid'],
+    correct: 1,
+    feedback: '✓ CORRECTO. La T-Rep de CAD equivale exactamente al Triangle Mesh de motores. Los triángulos son siempre planos y la GPU los procesa en paralelo a millones por segundo.'
+  },
+  {
+    text: '¿Qué entidad B-Rep define el borde (contorno) de una FACE y tiene orientación CCW para el loop exterior?',
+    options: ['VERTEX', 'EDGE', 'LOOP', 'LUMP'],
+    correct: 2,
+    feedback: '✓ CORRECTO. El LOOP es una 1-variedad cerrada. El loop exterior tiene orientación CCW (antihorario) visto desde la normal. Los loops interiores (CW) definen huecos en la cara.'
+  },
+  {
+    text: 'En Unreal Engine, al exportar un modelo CAD (B-Rep) para usarlo como StaticMesh, ¿qué transformación ocurre?',
+    context: '// EXPORT PIPELINE: B-Rep → ??? → .FBX → Unreal Engine',
+    options: ['Se mantiene la representación B-Rep exacta', 'Se convierte a voxels', 'Se tessela a malla triangular (T-Rep)', 'Se convierte a CSG'],
+    correct: 2,
+    feedback: '✓ CORRECTO. El proceso se llama "tessellation" o "discretización": el modelo paramétrico B-Rep se divide en triángulos para crear el Triangle Mesh compatible con la GPU.'
+  },
+  {
+    text: '¿Cuál es la causa más común de que un objeto "atraviese el suelo" en un videojuego relacionada con topología?',
+    options: ['FACE con LOOP CCW incorrecto', 'EDGE con más de 2 FACEs (No-Manifold)', 'VERTEX sin coordenadas UV', 'BODY con un solo LUMP'],
+    correct: 1,
+    feedback: '✓ CORRECTO. Un EDGE Non-Manifold (con +2 FACEs) impide al physics engine definir la normal de colisión. Sin normal definida, el solver no puede calcular la respuesta al contacto.'
+  },
+  {
+    text: '¿Qué esquema de modelado corresponde al sistema de bloques/celdas usado en Minecraft?',
+    context: '// GAME WORLD REPRESENTATION: Algunos motores representan el mundo como una cuadrícula de celdas volumétricas en lugar de superficies.',
+    options: ['B-Rep (Boundary Representation)', 'CSG (Constructive Solid Geometry)', 'Enumeración / Voxels', 'T-Rep (Triangular)'],
+    correct: 2,
+    feedback: '✓ CORRECTO. Minecraft usa representación por Voxels (volumetric pixels), equivalente a la Enumeración en CAD. El algoritmo "Marching Cubes" convierte estos voxels a triángulos para el render.'
+  },
+  {
+    text: '¿Qué es el LOD (Level of Detail) y cómo se relaciona con la topología B-Rep?',
+    options: [
+      'Es el número de texturas; no se relaciona con B-Rep',
+      'Es la reducción progresiva de triángulos según distancia; se genera desde el B-Rep original',
+      'Es el nivel de iluminación global',
+      'Es el número de colisiones por frame'
+    ],
+    correct: 1,
+    feedback: '✓ CORRECTO. El modelo de alta resolución (B-Rep) genera múltiples LODs con menos triángulos para objetos lejanos. La topología limpia del B-Rep permite algoritmos de simplificación automática (QEM).'
+  },
+  {
+    text: 'Una "arista colgante" (dangling edge) en un mesh de videojuego que termina sin conectar a ninguna cara es un ejemplo de:',
+    context: '// DEBUG LOG: "Degenerate geometry detected — mesh validation failed"',
+    options: ['Variedad con frontera (válida)', 'No-Variedad (inválida)', 'T-Rep correcta', 'SHELL exterior válido'],
+    correct: 1,
+    feedback: '✓ CORRECTO. Una arista sin caras adyacentes es una No-Variedad: en el punto terminal no existe una vecindad homeomórfica a R² ni a R¹. El motor no puede procesar normales ni colisiones en esa región.'
+  }
+];
+
+let quizStarted = false;
+
+function loadQuestion() {
+  if (!quizStarted) { quizStarted = true; }
+  const q = questions[currentQ];
+  document.getElementById('qCounter').textContent = `// PREGUNTA ${currentQ + 1} de ${questions.length}`;
+  document.getElementById('qText').textContent = q.text;
+
+  const ctxEl = document.getElementById('qContext');
+  if (q.context) {
+    ctxEl.textContent = q.context;
+    ctxEl.style.display = 'block';
+  } else {
+    ctxEl.style.display = 'none';
+  }
+
+  const grid = document.getElementById('optionsGrid');
+  grid.innerHTML = '';
+  q.options.forEach((opt, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'option-btn';
+    btn.textContent = ['A', 'B', 'C', 'D'][i] + '. ' + opt;
+    btn.onclick = () => answerQuestion(i);
+    grid.appendChild(btn);
+  });
+
+  document.getElementById('feedbackBox').className = 'feedback-box';
+  document.getElementById('feedbackBox').textContent = '';
+  document.getElementById('nextBtn').style.display = 'none';
+  quizAnswered = false;
+}
+
+function answerQuestion(idx) {
+  if (quizAnswered) return;
+  quizAnswered = true;
+
+  const q = questions[currentQ];
+  const btns = document.querySelectorAll('.option-btn');
+  btns.forEach(b => b.disabled = true);
+
+  const fb = document.getElementById('feedbackBox');
+  if (idx === q.correct) {
+    btns[idx].classList.add('correct');
+    fb.textContent = q.feedback;
+    fb.className = 'feedback-box correct';
+    const pts = 100 + streak * 25;
+    totalScore += pts;
+    streak++;
+    completedSections.add('quiz');
+  } else {
+    btns[idx].classList.add('wrong');
+    btns[q.correct].classList.add('correct');
+    fb.textContent = '✗ Incorrecto. ' + q.feedback.replace('✓ CORRECTO. ', '');
+    fb.className = 'feedback-box wrong';
+    streak = 0;
+  }
+
+  updateHUD();
+
+  if (currentQ < questions.length - 1) {
+    document.getElementById('nextBtn').style.display = 'inline-block';
+  } else {
+    setTimeout(showResult, 1200);
+  }
+}
+
+function nextQuestion() {
+  currentQ++;
+  loadQuestion();
+}
+
+function showResult() {
+  document.getElementById('quizBox').style.display = 'none';
+  const result = document.getElementById('resultBox');
+  result.classList.add('show');
+
+  const pct = Math.round((totalScore / (questions.length * 125)) * 100);
+  let grade, msg;
+  if (pct >= 85) {
+    grade = 'S RANK'; msg = '¡Maestro en topología! Tu geometría es perfectamente manifold.';
+  } else if (pct >= 65) {
+    grade = 'A RANK'; msg = '¡Excelente! Dominas los conceptos de B-Rep y variedades.';
+  } else if (pct >= 45) {
+    grade = 'B RANK'; msg = 'Buen trabajo. Repasa los conceptos de No-Variedades.';
+  } else {
+    grade = 'C RANK'; msg = 'Sigue practicando. La topología es clave para juegos robustos.';
+  }
+
+  document.getElementById('resultGrade').textContent = grade;
+  document.getElementById('resultMsg').innerHTML = msg + `<br><br><span style="color:var(--blue);font-family:'Share Tech Mono',monospace">PUNTUACIÓN FINAL: ${totalScore} pts</span>`;
+}
+
+function restartQuiz() {
+  currentQ = 0;
+  streak = 0;
+  quizAnswered = false;
+  quizStarted = false;
+  document.getElementById('quizBox').style.display = 'block';
+  document.getElementById('resultBox').classList.remove('show');
+  loadQuestion();
+  updateHUD();
+}
+
+// ══════════════════════════════════════════════
+// ── THREE.JS 3D VIEWER ──
+// ══════════════════════════════════════════════
+let threeScene, threeCamera, threeRenderer, threeAnimId;
+let solidMesh, wireMesh, vertPoints, normalArrows = [];
+let autoRotate = true;
+let showSolid = true, showWire = true, showVerts = false, showNormals = false;
+let currentShape = 'cube';
+let viewerInited = false;
+
+// mouse orbit
+let isOrbiting = false, lastMX = 0, lastMY = 0;
+let orbitTheta = 0.4, orbitPhi = 1.1, orbitRadius = 4;
+
+const shapeInfo = {
+  cube:     { label:'CUBO — B-Rep', f:6, e:12, v:8, euler:'8-12+6=2 ✓', genus:0, manifold:'SÍ', game:'Caja de colisión AABB. Base de props simples en Unity/Unreal.' },
+  sphere:   { label:'ESFERA Tessellada — T-Rep', f:320, e:480, v:162, euler:'162-480+320=2 ✓', genus:0, manifold:'SÍ', game:'Mesh de colisión de proyectiles y personajes. LOD esfera → icosaedro.' },
+  cylinder: { label:'CILINDRO — B-Rep parametrico', f:18, e:30, v:16, euler:'16-30+18=4 (2 bases+cuerpo)', genus:0, manifold:'SÍ', game:'Barril, columna, rueda. Physics capsule derivada de este cilindro.' },
+  torus:    { label:'TORO — Genus 1', f:288, e:576, v:288, euler:'288-576+288=0 ✓', genus:1, manifold:'SÍ', game:'Forma de rosquilla. En juegos: anillos, portales. Característica: genus ≠ 0.' },
+  pyramid:  { label:'PIRÁMIDE DOBLE — No-Variedad', f:8, e:12, v:6, euler:'6-12+8=2', genus:0, manifold:'⚠ PUNTO SINGULAR', game:'Ejemplo de No-Manifold: vértice central compartido por 8 triángulos sin vecindad R².' },
+  tetra:    { label:'TETRAEDRO — 3-Simplex base de T-Rep', f:4, e:6, v:4, euler:'4-6+4=2 ✓', genus:0, manifold:'SÍ', game:'Simplex más simple. Usado como elemento base en FEM (Finite Element Method) y mallas de colisión mínimas.' }
+};
+
+function init3DViewer() {
+  if (viewerInited) return;
+  viewerInited = true;
+
+  const canvas = document.getElementById('three-canvas');
+  threeScene = new THREE.Scene();
+  threeCamera = new THREE.PerspectiveCamera(55, canvas.clientWidth / canvas.clientHeight, 0.1, 100);
+  threeCamera.position.set(3, 2, 3);
+
+  threeRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  threeRenderer.setSize(canvas.clientWidth, canvas.clientHeight);
+  threeRenderer.setClearColor(0x030712, 1);
+
+  // Lights
+  const ambient = new THREE.AmbientLight(0x334466, 1.2);
+  threeScene.add(ambient);
+  const dir1 = new THREE.DirectionalLight(0x00c8ff, 1.5);
+  dir1.position.set(5, 8, 5);
+  threeScene.add(dir1);
+  const dir2 = new THREE.DirectionalLight(0xffd060, 0.6);
+  dir2.position.set(-4, -3, -3);
+  threeScene.add(dir2);
+
+  buildShape('cube');
+
+  // Orbit controls (manual)
+  canvas.addEventListener('mousedown', e => { isOrbiting = true; lastMX = e.clientX; lastMY = e.clientY; });
+  canvas.addEventListener('mousemove', e => {
+    if (!isOrbiting) return;
+    orbitTheta -= (e.clientX - lastMX) * 0.01;
+    orbitPhi   -= (e.clientY - lastMY) * 0.01;
+    orbitPhi = Math.max(0.15, Math.min(Math.PI - 0.15, orbitPhi));
+    lastMX = e.clientX; lastMY = e.clientY;
+  });
+  canvas.addEventListener('mouseup', () => isOrbiting = false);
+  canvas.addEventListener('mouseleave', () => isOrbiting = false);
+  canvas.addEventListener('wheel', e => {
+    orbitRadius = Math.max(1.5, Math.min(10, orbitRadius + e.deltaY * 0.01));
+  }, { passive: true });
+
+  // Touch
+  let lastTouch;
+  canvas.addEventListener('touchstart', e => { lastTouch = e.touches[0]; });
+  canvas.addEventListener('touchmove', e => {
+    if (!lastTouch) return;
+    orbitTheta -= (e.touches[0].clientX - lastTouch.clientX) * 0.012;
+    orbitPhi   -= (e.touches[0].clientY - lastTouch.clientY) * 0.012;
+    orbitPhi = Math.max(0.15, Math.min(Math.PI - 0.15, orbitPhi));
+    lastTouch = e.touches[0];
+  });
+
+  animate3D();
+}
+
+function buildShape(name) {
+  // clear old
+  if (solidMesh) threeScene.remove(solidMesh);
+  if (wireMesh)  threeScene.remove(wireMesh);
+  if (vertPoints) threeScene.remove(vertPoints);
+  normalArrows.forEach(a => threeScene.remove(a));
+  normalArrows = [];
+
+  let geo;
+  switch(name) {
+    case 'cube':     geo = new THREE.BoxGeometry(1.6,1.6,1.6); break;
+    case 'sphere':   geo = new THREE.SphereGeometry(1.1, 16, 10); break;
+    case 'cylinder': geo = new THREE.CylinderGeometry(0.85, 0.85, 1.8, 12); break;
+    case 'torus':    geo = new THREE.TorusGeometry(1.0, 0.38, 14, 20); break;
+    case 'pyramid':  geo = makeBiPyramid(); break;
+    case 'tetra':    geo = makeTetrahedron(); break;
+    default:         geo = new THREE.BoxGeometry(1.6,1.6,1.6);
+  }
+
+  // Solid mesh
+  const mat = new THREE.MeshPhongMaterial({
+    color: name === 'pyramid' ? 0xff3a3a : 0x003a5a,
+    emissive: name === 'pyramid' ? 0x330000 : 0x001828,
+    specular: 0x00c8ff,
+    shininess: 60,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide
+  });
+  solidMesh = new THREE.Mesh(geo, mat);
+  solidMesh.visible = showSolid;
+  threeScene.add(solidMesh);
+
+  // Wireframe
+  const wgeo = new THREE.WireframeGeometry(geo);
+  const wmat = new THREE.LineBasicMaterial({
+    color: name === 'pyramid' ? 0xff6060 : 0x00c8ff,
+    transparent: true, opacity: 0.9
+  });
+  wireMesh = new THREE.LineSegments(wgeo, wmat);
+  wireMesh.visible = showWire;
+  threeScene.add(wireMesh);
+
+  // Vertex points
+  const pos = geo.getAttribute ? geo.getAttribute('position') : geo.attributes.position;
+  const vgeo = new THREE.BufferGeometry();
+  const verts = [];
+  const seen = new Set();
+  for (let i = 0; i < pos.count; i++) {
+    const key = `${pos.getX(i).toFixed(3)},${pos.getY(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`;
+    if (!seen.has(key)) { seen.add(key); verts.push(pos.getX(i), pos.getY(i), pos.getZ(i)); }
+  }
+  vgeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  const vmat = new THREE.PointsMaterial({ color: 0xffd060, size: 0.12, sizeAttenuation: true });
+  vertPoints = new THREE.Points(vgeo, vmat);
+  vertPoints.visible = showVerts;
+  threeScene.add(vertPoints);
+
+  // Face normals (sample)
+  if (geo.computeVertexNormals) geo.computeVertexNormals();
+  const normalGeo = new THREE.BufferGeometry();
+  const npos = geo.getAttribute('position');
+  const nnorm = geo.getAttribute('normal');
+  if (npos && nnorm) {
+    const step = Math.max(1, Math.floor(npos.count / 20));
+    for (let i = 0; i < npos.count; i += step) {
+      const from = new THREE.Vector3(npos.getX(i), npos.getY(i), npos.getZ(i));
+      const to = from.clone().add(new THREE.Vector3(nnorm.getX(i), nnorm.getY(i), nnorm.getZ(i)).multiplyScalar(0.35));
+      const ag = new THREE.BufferGeometry().setFromPoints([from, to]);
+      const am = new THREE.LineBasicMaterial({ color: 0x00ff88, transparent: true, opacity: 0.7 });
+      const arrow = new THREE.Line(ag, am);
+      arrow.visible = showNormals;
+      threeScene.add(arrow);
+      normalArrows.push(arrow);
+    }
+  }
+
+  updateShapeInfo(name);
+}
+
+function makeBiPyramid() {
+  const geo = new THREE.BufferGeometry();
+  const v = [
+     0, 1.4, 0,   // top
+     1,-0.4, 0,   // ring
+     0,-0.4, 1,
+    -1,-0.4, 0,
+     0,-0.4,-1,
+     0,-1.4, 0    // bottom
+  ];
+  const idx = [
+    0,1,2, 0,2,3, 0,3,4, 0,4,1,
+    5,2,1, 5,3,2, 5,4,3, 5,1,4
+  ];
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function makeTetrahedron() {
+  return new THREE.TetrahedronGeometry(1.2);
+}
+
+function animate3D() {
+  threeAnimId = requestAnimationFrame(animate3D);
+  if (autoRotate && !isOrbiting) orbitTheta += 0.005;
+
+  const x = orbitRadius * Math.sin(orbitPhi) * Math.cos(orbitTheta);
+  const y = orbitRadius * Math.cos(orbitPhi);
+  const z = orbitRadius * Math.sin(orbitPhi) * Math.sin(orbitTheta);
+  threeCamera.position.set(x, y, z);
+  threeCamera.lookAt(0, 0, 0);
+
+  threeRenderer.render(threeScene, threeCamera);
+}
+
+function set3DShape(name, btn) {
+  document.querySelectorAll('.shape-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  currentShape = name;
+  buildShape(name);
+}
+
+function toggle3D(what) {
+  if (what === 'solid')   { showSolid   = document.getElementById('tog-solid').checked;   if(solidMesh) solidMesh.visible = showSolid; }
+  if (what === 'wire')    { showWire    = document.getElementById('tog-wire').checked;    if(wireMesh)  wireMesh.visible  = showWire;  }
+  if (what === 'verts')   { showVerts   = document.getElementById('tog-verts').checked;   if(vertPoints) vertPoints.visible = showVerts; }
+  if (what === 'normals') { showNormals = document.getElementById('tog-normals').checked; normalArrows.forEach(a => a.visible = showNormals); }
+  if (what === 'rotate')  { autoRotate  = document.getElementById('tog-rotate').checked; }
+}
+
+function updateShapeInfo(name) {
+  const d = shapeInfo[name];
+  document.getElementById('shape-info-badge').innerHTML =
+    `<b>${d.label}</b><br>Faces: ${d.f} | Edges: ${d.e} | Verts: ${d.v}<br>Euler: V-E+F = ${d.euler}<br>Género topológico: ${d.genus}<br>Manifold: <b>${d.manifold}</b>`;
+  document.getElementById('shape-game-badge').innerHTML =
+    `<b>🎮 En videojuegos:</b><br>${d.game}`;
+  document.getElementById('viewer3d-overlay').innerHTML =
+    `// SHAPE: ${name.toUpperCase()}<br>// FACES: ${d.f} | EDGES: ${d.e} | VERTS: ${d.v}<br>// MANIFOLD: ${d.manifold}`;
+}
+
+// ══════════════════════════════════════════════
+// ── COMPARE CANVASES (B-REP vs T-REP) ──
+// ══════════════════════════════════════════════
+let compareInited = false;
+
+function drawCompareCanvases() {
+  if (compareInited) return;
+  compareInited = true;
+  drawBRepCanvas();
+  drawTRepCanvas();
+}
+
+function drawBRepCanvas() {
+  const c = document.getElementById('brep-canvas');
+  const ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0,0,W,H);
+
+  // Background
+  ctx.fillStyle = '#030712';
+  ctx.fillRect(0,0,W,H);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(0,200,255,0.06)';
+  ctx.lineWidth = 1;
+  for (let x=0;x<W;x+=20){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for (let y=0;y<H;y+=20){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+
+  // Draw a stylized cylinder B-Rep
+  const cx = W/2, cy = H/2;
+
+  // Top ellipse (FACE + LOOP)
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - 60, 70, 22, 0, 0, Math.PI*2);
+  ctx.fillStyle = 'rgba(0,200,255,0.12)';
+  ctx.fill();
+  ctx.strokeStyle = '#00c8ff';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([]);
+  ctx.stroke();
+
+  // Bottom ellipse
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 60, 70, 22, 0, 0, Math.PI*2);
+  ctx.fillStyle = 'rgba(0,200,255,0.08)';
+  ctx.fill();
+  ctx.strokeStyle = '#00c8ff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Side edges (EDGEs)
+  ctx.beginPath();
+  ctx.moveTo(cx-70, cy-60); ctx.lineTo(cx-70, cy+60);
+  ctx.strokeStyle = '#00c8ff'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx+70, cy-60); ctx.lineTo(cx+70, cy+60);
+  ctx.stroke();
+
+  // Body fill
+  ctx.beginPath();
+  ctx.moveTo(cx-70, cy-60);
+  ctx.lineTo(cx-70, cy+60);
+  ctx.ellipse(cx, cy+60, 70, 22, 0, Math.PI, 0);
+  ctx.lineTo(cx+70, cy-60);
+  ctx.ellipse(cx, cy-60, 70, 22, 0, 0, Math.PI, true);
+  ctx.fillStyle = 'rgba(0,100,160,0.18)';
+  ctx.fill();
+
+  // Label entities
+  const lbl = (text, x, y, color) => {
+    ctx.fillStyle = color;
+    ctx.font = 'bold 10px Share Tech Mono, monospace';
+    ctx.fillText(text, x, y);
+  };
+
+  // Normal vector
+  ctx.beginPath();
+  ctx.moveTo(cx, cy-60); ctx.lineTo(cx, cy-95);
+  ctx.strokeStyle = '#00ff88'; ctx.lineWidth = 1.5;
+  ctx.setLineDash([3,3]); ctx.stroke(); ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(cx, cy-95); ctx.lineTo(cx-4, cy-85); ctx.moveTo(cx, cy-95); ctx.lineTo(cx+4, cy-85);
+  ctx.stroke();
+
+  lbl('FACE (top)', cx+6, cy-62, '#00c8ff');
+  lbl('LOOP CCW →', cx-66, cy-75, '#ffd060');
+  lbl('EDGE', cx+72, cy, '#00c8ff');
+  lbl('SHELL', cx-68, cy+80, '#00c8ff');
+  lbl('n̂ normal', cx+6, cy-90, '#00ff88');
+
+  // Vertices
+  [[cx-70,cy-60],[cx+70,cy-60],[cx-70,cy+60],[cx+70,cy+60]].forEach(([vx,vy]) => {
+    ctx.beginPath(); ctx.arc(vx,vy,4,0,Math.PI*2);
+    ctx.fillStyle = '#ffd060'; ctx.shadowBlur = 8; ctx.shadowColor = '#ffd060';
+    ctx.fill(); ctx.shadowBlur = 0;
+  });
+
+  // Title
+  ctx.fillStyle = 'rgba(0,200,255,0.6)';
+  ctx.font = '11px Orbitron, monospace';
+  ctx.fillText('B-REP: Representación exacta', 10, 18);
+  ctx.font = '9px Share Tech Mono, monospace';
+  ctx.fillStyle = 'rgba(0,200,255,0.4)';
+  ctx.fillText('Superficies paramétricas S(u,w)', 10, 32);
+}
+
+function drawTRepCanvas() {
+  const c = document.getElementById('trep-canvas');
+  const ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0,0,W,H);
+
+  ctx.fillStyle = '#030712';
+  ctx.fillRect(0,0,W,H);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(0,255,136,0.05)';
+  ctx.lineWidth = 1;
+  for (let x=0;x<W;x+=20){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for (let y=0;y<H;y+=20){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+
+  // Approximate a sphere with triangles — isometric projection
+  const cx = W/2, cy = H/2 + 5;
+  const R = 72;
+  const segs = 8, rings = 6;
+  const proj = (lat, lon) => {
+    const r = R * Math.cos(lat);
+    // simple isometric
+    const px = cx + r * Math.cos(lon) - R * Math.sin(lat) * 0.3;
+    const py = cy - R * Math.sin(lat) + r * Math.sin(lon) * 0.4;
+    return [px, py];
+  };
+
+  // Draw triangles
+  for (let i = 0; i < rings; i++) {
+    const lat0 = -Math.PI/2 + i * Math.PI/rings;
+    const lat1 = lat0 + Math.PI/rings;
+    for (let j = 0; j < segs; j++) {
+      const lon0 = j * 2*Math.PI/segs;
+      const lon1 = lon0 + 2*Math.PI/segs;
+      const [ax,ay] = proj(lat0,lon0);
+      const [bx,by] = proj(lat0,lon1);
+      const [cx2,cy2] = proj(lat1,lon0);
+      const [dx,dy] = proj(lat1,lon1);
+
+      // skip back faces roughly
+      const skip = (lat0 < -0.3 && lon0 > Math.PI) || (lat0 > 0.8 && lon0 > Math.PI + 0.5);
+      const hue = (i*30 + j*15) % 360;
+      const alpha = skip ? 0.04 : 0.13;
+
+      ctx.beginPath();
+      ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.lineTo(cx2,cy2); ctx.closePath();
+      ctx.fillStyle = `hsla(${150+hue*0.3},80%,55%,${alpha})`;
+      ctx.fill();
+      ctx.strokeStyle = skip ? 'rgba(0,255,136,0.08)' : 'rgba(0,255,136,0.55)';
+      ctx.lineWidth = skip ? 0.5 : 1;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(bx,by); ctx.lineTo(cx2,cy2); ctx.lineTo(dx,dy); ctx.closePath();
+      ctx.fillStyle = `hsla(${180+hue*0.3},80%,55%,${alpha})`;
+      ctx.fill();
+      ctx.strokeStyle = skip ? 'rgba(0,255,136,0.08)' : 'rgba(0,255,136,0.55)';
+      ctx.lineWidth = skip ? 0.5 : 1;
+      ctx.stroke();
+    }
+  }
+
+  // Highlight one triangle
+  const [ax,ay] = proj(0, 0);
+  const [bx,by] = proj(0, 2*Math.PI/segs);
+  const [ccx,ccy] = proj(Math.PI/rings, 0);
+  ctx.beginPath();
+  ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.lineTo(ccx,ccy); ctx.closePath();
+  ctx.fillStyle = 'rgba(255,208,96,0.3)';
+  ctx.fill();
+  ctx.strokeStyle = '#ffd060'; ctx.lineWidth = 2; ctx.stroke();
+
+  // Vertex dots
+  [[ax,ay],[bx,by],[ccx,ccy]].forEach(([vx,vy]) => {
+    ctx.beginPath(); ctx.arc(vx,vy,4,0,Math.PI*2);
+    ctx.fillStyle = '#ffd060'; ctx.shadowBlur = 8; ctx.shadowColor = '#ffd060';
+    ctx.fill(); ctx.shadowBlur = 0;
+  });
+
+  // Normal for highlighted tri
+  const mx = (ax+bx+ccx)/3, my = (ay+by+ccy)/3;
+  ctx.beginPath(); ctx.moveTo(mx,my); ctx.lineTo(mx, my-28);
+  ctx.strokeStyle = '#00ff88'; ctx.lineWidth = 1.5;
+  ctx.setLineDash([3,3]); ctx.stroke(); ctx.setLineDash([]);
+
+  ctx.fillStyle = '#ffd060'; ctx.font = 'bold 9px Share Tech Mono, monospace';
+  ctx.fillText('tri destacado', ax+4, ay-8);
+  ctx.fillStyle = '#00ff88';
+  ctx.fillText('n̂', mx+4, my-22);
+
+  ctx.fillStyle = 'rgba(0,255,136,0.6)';
+  ctx.font = '11px Orbitron, monospace';
+  ctx.fillText('T-REP: Malla triangular', 10, 18);
+  ctx.font = '9px Share Tech Mono, monospace';
+  ctx.fillStyle = 'rgba(0,255,136,0.4)';
+  ctx.fillText('Approx. por 2-simplex planos', 10, 32);
+}
+
+// ── Init ──
+updateHUD();
+updateStats();
+resetReport();
+drawMesh();
+loadQuestion();
+</script>
+</body>
+</html>
